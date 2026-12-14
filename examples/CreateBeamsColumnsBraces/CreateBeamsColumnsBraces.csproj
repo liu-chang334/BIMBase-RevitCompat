@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <UseWindowsForms>true</UseWindowsForms>
+  </PropertyGroup>
+  <!-- KIT 2027 的 C++/CLI 程序集由宿主提供。 -->
+  <ItemGroup Condition="'$(TargetFramework)' == 'net48'">
+    <Reference Include="BIMBaseNet">
+      <HintPath>$(BIMBASE_INSTALL_DIR)\PLATFORM\BIMBaseNet.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BIMBaseNet.UI">
+      <HintPath>$(BIMBASE_INSTALL_DIR)\PLATFORM\BIMBaseNet.UI.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="BIMBaseNet.Geometries">
+      <HintPath>$(BIMBASE_INSTALL_DIR)\PLATFORM\BIMBaseNet.Geometries.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <EmbeddedResource Include="Resources\frame-braced.ico" LogicalName="frame-braced.ico" />
+    <EmbeddedResource Include="Resources\frame-beam-column.ico" LogicalName="frame-beam-column.ico" />
+    <EmbeddedResource Include="Resources\brace-edit.ico" LogicalName="brace-edit.ico" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(TargetFramework)' != 'net48'">
+    <Compile Remove="Host\**\*.cs" />
+  </ItemGroup>
+  <Target Name="CheckBIMBaseHost" BeforeTargets="PrepareForBuild" Condition="'$(TargetFramework)' == 'net48'">
+    <Error Condition="!Exists('$(BIMBASE_INSTALL_DIR)\PLATFORM\BIMBaseNet.UI.dll')"
+           Text="请将 BIMBASE_INSTALL_DIR 指向包含 PLATFORM 的 BIMBase KIT 2027 安装目录。当前为 $(BIMBASE_INSTALL_DIR)" />
+  </Target>
+</Project>

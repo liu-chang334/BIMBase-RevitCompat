@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<BIMBasePlugins>
+  <Plugin>
+    <Name>Template</Name>
+    <Description>{PluginName} BIMBase 测试插件</Description>
+    <VendorId>Local</VendorId>
+    <PluginId>00000000-0000-0000-0000-000000000000</PluginId>
+    <PluginSDKVersion>1.6.0</PluginSDKVersion>
+    <PluginVersion>1.0.0</PluginVersion>
+    <EntryAssembly>{EntryAssembly}</EntryAssembly>
+    <AssemblyList />
+    <SchemaPath />
+    <SchemaVersion />
+    <ActionChDomainKeys>All</ActionChDomainKeys>
+    <LoadStatus>false</LoadStatus>
+  </Plugin>
+</BIMBasePlugins>

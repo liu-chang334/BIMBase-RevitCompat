@@ -7,6 +7,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <deque>
+#include <limits>
+#include <optional>
+#include <string_view>
+#include <tuple>
 #include <map>
 #include <memory>
 #include <set>
@@ -43,3 +48,6 @@ using namespace PBBim::PBBimCore;
 #include <PBBimMaterial/PBBimMaterialAPI.h>
 #include <Struct/StructModel.h>
 #include <Struct/StructModelAPI.h>
+#include <Struct/StructModelDef.h>
+#include <Struct/PBStructTruss.h>
+#include <PBBimCore/PBUserProperty.h>

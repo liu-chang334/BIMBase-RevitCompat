@@ -12,12 +12,19 @@ artifacts/
 TestResults/
 *.binlog
 
+# Generated BIMBase registrations contain machine-specific DLL paths.
+# Keep the reusable scripts/Template.plugin in version control.
+/examples/*/*.plugin
+/examples/*/*.plugin.*.bak
+/examples/*/*.plugin.*.tmp
+
 # Visual Studio local settings and caches
 .vs/
 *.user
 *.suo
 *.VC.db
 *.VC.opendb
+*.csproj.lscache
 
 # Native compiler and linker outputs
 *.obj

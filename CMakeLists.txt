@@ -25,27 +25,20 @@ if(NOT EXISTS "${BIMBASE_SDK_ROOT}/PublicAPI/Struct/StructModelAPI.h")
 endif()
 # 配置dll输出目录
 set(CMAKE_RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/$<CONFIG>")
-# C++封装层子工程
+# C++ 封装层和 C# 互操作层子工程
+include(cmake/BIMBaseManaged.cmake)
 add_subdirectory(native)
-# 是否构建C#互操作层,默认开启
-option(BUILD_INTEROP "Build the .NET 10 LibraryImport assembly" ON)
-if(BUILD_INTEROP)
-    # 查找.net sdk构建工具
-    find_program(DOTNET_EXECUTABLE dotnet REQUIRED)
-    # 配置C#互操作层源码目录
-    set(interop_dir "${CMAKE_CURRENT_SOURCE_DIR}/managed/BIMBase.Revit.Interop")
-    # 创建自定义构建目标
-    add_custom_target(BIMBase.Revit.Interop ALL
-        COMMAND "${CMAKE_COMMAND}" -E env "DOTNET_CLI_UI_LANGUAGE=zh-CN" "DOTNET_CLI_FORCE_UTF8_ENCODING=1"   # 解决中文乱码
-            "${DOTNET_EXECUTABLE}" build "${interop_dir}/BIMBase.Revit.Interop.csproj"  # 调用.net sdk编译C#工程
-            --configuration "$<CONFIG>" --artifacts-path "${CMAKE_BINARY_DIR}/dotnet"
-            --output "$<TARGET_FILE_DIR:BIMBase.Revit.Native>"
-        SOURCES "${interop_dir}/BIMBase.Revit.Interop.csproj"   # 添加C#工程文件
-                "${interop_dir}/NativeMethods.cs" "${interop_dir}/StructuralTransaction.cs"
-        VERBATIM)
-    # C# 自定义构建目标设置 Visual Studio 专用属性
-    set_property(TARGET BIMBase.Revit.Interop PROPERTY VS_GLOBAL_ForceImportAfterCppProps
-        "${CMAKE_CURRENT_SOURCE_DIR}/cmake/DotNetUtf8.props")
-    # 构建依赖关系
-    add_dependencies(BIMBase.Revit.Interop BIMBase.Revit.Native)
+add_subdirectory(managed/BIMBase.Revit.Interop)
+
+# 测试插件清单统一在 examples/CMakeLists.txt 中维护。
+option(BUILD_EXAMPLES "Build the example plugin libraries" ON)
+if(BUILD_EXAMPLES AND TARGET BIMBase.Revit.Interop)
+    set_property(GLOBAL PROPERTY USE_FOLDERS ON)
+    add_subdirectory(examples)
+endif()
+
+# 由生成阶段创建的 ALL_BUILD 在构建结束时汇总 DLL 的生成、跳过和失败数量。
+if(CMAKE_GENERATOR MATCHES "^Visual Studio")
+    list(APPEND CMAKE_VS_GLOBALS
+        "ForceImportAfterCppTargets=${CMAKE_CURRENT_SOURCE_DIR}/cmake/BuildSummary.targets")
 endif()

@@ -1,0 +1,45 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <!-- 只包装命令行 ALL_BUILD，保留 MSBuild 原有的依赖顺序和失败退出码。 -->
+  <PropertyGroup Condition="'$(MSBuildProjectName)' == 'ALL_BUILD' and '$(DesignTimeBuild)' != 'true' and '$(BuildingInsideVisualStudio)' != 'true'">
+    <_BimBuildSteps>$(BuildDependsOn)</_BimBuildSteps>
+    <BuildDependsOn>_BimSnapshot;_BimBuild;_BimSummary</BuildDependsOn>
+  </PropertyGroup>
+
+  <Target Name="_BimSnapshot">
+    <ItemGroup>
+      <!-- Native、Interop 和每个启用的示例都按项目名生成 DLL，排除 CMake 自检。 -->
+      <_BimDll Include="$(MSBuildProjectDirectory)\bin\$(Configuration)\%(ProjectReference.Name).dll"
+               Condition="'%(ProjectReference.Name)' != 'ZERO_CHECK' and '%(ProjectReference.Name)' != ''" />
+      <_BimDll>
+        <Before>%(ModifiedTime)</Before>
+      </_BimDll>
+    </ItemGroup>
+  </Target>
+
+  <Target Name="_BimBuild" DependsOnTargets="$(_BimBuildSteps)">
+    <PropertyGroup>
+      <_BimSucceeded>true</_BimSucceeded>
+    </PropertyGroup>
+    <OnError ExecuteTargets="_BimSummary" />
+  </Target>
+
+  <Target Name="_BimSummary">
+    <!-- Native 是 Interop 的前置依赖。失败时只计一次，未执行的下游目标计入跳过。 -->
+    <PropertyGroup>
+      <_BimFailed>0</_BimFailed>
+      <_BimFailed Condition="'$(_BimSucceeded)' != 'true'">1</_BimFailed>
+    </PropertyGroup>
+    <ItemGroup>
+      <_BimUpdated Include="@(_BimDll)"
+                   Condition="Exists('%(_BimDll.FullPath)') and '%(_BimDll.Before)' != '%(_BimDll.ModifiedTime)'" />
+    </ItemGroup>
+    <PropertyGroup>
+      <_BimTotal>@(_BimDll->Count())</_BimTotal>
+      <_BimUpdatedCount>@(_BimUpdated->Count())</_BimUpdatedCount>
+      <_BimCompleted>$([MSBuild]::Subtract($(_BimTotal), $(_BimFailed)))</_BimCompleted>
+      <_BimGenerated>$([System.Math]::Min($(_BimUpdatedCount), $(_BimCompleted)))</_BimGenerated>
+      <_BimSkipped>$([MSBuild]::Subtract($(_BimCompleted), $(_BimGenerated)))</_BimSkipped>
+    </PropertyGroup>
+    <Message Importance="High" Text="========== 构建汇总：生成 $(_BimGenerated) 个，跳过 $(_BimSkipped) 个，失败 $(_BimFailed) 个 ==========" />
+  </Target>
+</Project>

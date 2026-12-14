@@ -1,0 +1,22 @@
+<Project>
+  <!-- examples 下的所有 SDK 风格项目共享框架、平台和 Interop 引用。 -->
+  <PropertyGroup>
+    <InteropTargetFramework Condition="'$(InteropTargetFramework)' == ''">net48</InteropTargetFramework>
+    <TargetFramework>$(InteropTargetFramework)</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>12.0</LangVersion>
+    <BIMBASE_INSTALL_DIR Condition="'$(BIMBASE_INSTALL_DIR)' == ''">$([System.IO.Path]::GetPathRoot('$(MSBuildThisFileDirectory)'))Program Files (x86)\BIMBase KIT 2027</BIMBASE_INSTALL_DIR>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <AutomaticallyUseReferenceAssemblyPackages Condition="'$(TargetFramework)' == 'net48'">false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BIMBaseInteropAssembly)' != ''">
+    <Reference Include="BIMBase.Revit.Interop">
+      <HintPath>$(BIMBaseInteropAssembly)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <!-- 直接在 Visual Studio 中打开示例项目时，改用项目引用。 -->
+  <ItemGroup Condition="'$(BIMBaseInteropAssembly)' == ''">
+    <ProjectReference Include="$(MSBuildThisFileDirectory)../managed/BIMBase.Revit.Interop/BIMBase.Revit.Interop.csproj" />
+  </ItemGroup>
+</Project>
