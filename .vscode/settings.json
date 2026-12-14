@@ -13,6 +13,9 @@
   "cmake.configureSettings": {
     "BIMBASE_SDK_ROOT": "D:/Kit"
   },
+  "cmake-companion.customVariables": {
+    "DOTNET_EXECUTABLE": "C:/Program Files/dotnet/dotnet.exe"
+  },
   "terminal.integrated.env.windows": {
     "BIMBASE_SDK_ROOT": "D:/Kit",
     "BIMBASE_SDK_LIB_DIRS": "D:/Kit/Libs/Release;D:/Kit/Depend/Lib/X64/release/BIMBase;D:/Kit/Depend/Lib/X64/release/BIMBase/P3DCore;D:/Kit/Depend/Lib/X64/release/BIMBase/Share",
@@ -20,6 +23,20 @@
     "REVIT_SAMPLE_DIR": "D:/work/revit二开调研/WallQuantity",
     "REVIT_SAMPLE_PROJECT": "D:/work/revit二开调研/WallQuantity/WallQuantity.csproj",
     "REVIT_SAMPLE_ADDIN": "D:/work/revit二开调研/WallQuantity/WallQuantity.addin",
-    "REVIT_SAMPLE_DLL": "D:/work/revit二开调研/WallQuantity/bin/Debug/net10.0-windows/WallQuantity.dll"
-  }
+    "REVIT_SAMPLE_DLL": "D:/work/revit二开调研/WallQuantity/bin/Debug/net10.0-windows/WallQuantity.dll",
+    "REVIT_SDK_SAMPLES_DIR": "D:/Revit 2027.3 SDK/Samples",
+    "REVIT_SDK_SAMPLES_INDEX": "D:/Revit 2027.3 SDK/Samples/SamplesIndex.htm",
+    "REVIT_SDK_SAMPLES_SOLUTION": "D:/Revit 2027.3 SDK/Samples/SDKSamples.sln"
+  },
+  "markdown.extension.toc.levels": "2..5",
+  "C_Cpp.formatting": "clangFormat",
+  "C_Cpp.clang_format_style": "file",
+  "[c]": {
+      "editor.defaultFormatter": "ms-vscode.cpptools",
+      "editor.formatOnSave": true
+  },
+  "[cpp]": {
+      "editor.defaultFormatter": "ms-vscode.cpptools",
+      "editor.formatOnSave": true
+  },
 }

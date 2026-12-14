@@ -1,0 +1,8 @@
+<Project xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+  <ItemDefinitionGroup>
+    <CustomBuild>
+      <StdOutEncoding>UTF-8</StdOutEncoding>
+      <StdErrEncoding>UTF-8</StdErrEncoding>
+    </CustomBuild>
+  </ItemDefinitionGroup>
+</Project>

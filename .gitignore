@@ -3,6 +3,32 @@
 /build-*/
 /cmake-build-*/
 /out/
+CMakeUserPresets.json
+
+# .NET and MSBuild outputs (including direct builds under managed/)
+[Bb]in/
+[Oo]bj/
+artifacts/
+TestResults/
+*.binlog
+
+# Visual Studio local settings and caches
+.vs/
+*.user
+*.suo
+*.VC.db
+*.VC.opendb
+
+# Native compiler and linker outputs
+*.obj
+*.pdb
+*.ilk
+*.exp
+*.lib
+*.dll
+*.exe
+*.pch
+*.tlog
 
 # CMake-generated files
 CMakeFiles/
