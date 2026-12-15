@@ -30,11 +30,19 @@ include(cmake/BIMBaseManaged.cmake)
 add_subdirectory(native)
 add_subdirectory(managed/BIMBase.Revit.Interop)
 
-# 测试插件清单统一在 examples/CMakeLists.txt 中维护。
+# 完整示例和 API 测试宿主可独立构建。
+set(BIMBASE_INSTALL_DIR "$ENV{BIMBASE_INSTALL_DIR}" CACHE PATH "BIMBase KIT installation containing PLATFORM")
 option(BUILD_EXAMPLES "Build the example plugin libraries" ON)
 if(BUILD_EXAMPLES AND TARGET BIMBase.Revit.Interop)
     set_property(GLOBAL PROPERTY USE_FOLDERS ON)
     add_subdirectory(examples)
+endif()
+
+option(BUILD_API_TESTS "Build the BIMBase API test host and reloadable cases (net48)" ON)
+if(BUILD_API_TESTS AND TARGET BIMBase.Revit.Interop AND INTEROP_TARGET_FRAMEWORK STREQUAL "net48")
+    add_subdirectory(tests/ApiTestHost)
+    add_subdirectory(tests/ApiTests)
+    set_target_properties(ApiTestHost ApiTests PROPERTIES FOLDER "tests")
 endif()
 
 # 由生成阶段创建的 ALL_BUILD 在构建结束时汇总 DLL 的生成、跳过和失败数量。

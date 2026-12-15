@@ -17,6 +17,9 @@ TestResults/
 /examples/*/*.plugin
 /examples/*/*.plugin.*.bak
 /examples/*/*.plugin.*.tmp
+/tests/ApiTestHost/*.plugin
+/tests/ApiTestHost/*.plugin.*.bak
+/tests/ApiTestHost/*.plugin.*.tmp
 
 # Visual Studio local settings and caches
 .vs/

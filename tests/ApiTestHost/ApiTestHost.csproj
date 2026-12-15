@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>12.0</LangVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <BIMBASE_INSTALL_DIR Condition="'$(BIMBASE_INSTALL_DIR)' == ''">$([System.IO.Path]::GetPathRoot('$(MSBuildThisFileDirectory)'))Program Files (x86)\BIMBase KIT 2027</BIMBASE_INSTALL_DIR>
+  </PropertyGroup>
+  <ItemGroup>
+    <Reference Include="BIMBaseNet;BIMBaseNet.UI;BIMBaseNet.Geometries">
+      <HintPath>$(BIMBASE_INSTALL_DIR)\PLATFORM\%(Identity).dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+</Project>

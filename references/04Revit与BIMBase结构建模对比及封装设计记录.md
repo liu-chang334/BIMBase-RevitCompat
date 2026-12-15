@@ -297,7 +297,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 | Revit 宿主和程序集 | `REVIT_API_DIR` 指向本机 Revit 2027 安装目录。已核对 `RevitAPI` 和 `RevitAPIUI` 为 `27.0.4.0`，`PublicKeyToken=null` |
 | 候选插件清单 | `REVIT_SDK_SAMPLES_DIR` 指向 `D:/Revit 2027.3 SDK/Samples`。从 `REVIT_SDK_SAMPLES_INDEX` 查阅 `SamplesIndex.htm`，从 `REVIT_SDK_SAMPLES_SOLUTION` 打开 `SDKSamples.sln` |
 
-本机 CMake 默认构建 C++ Native 封装层、C# Interop 互操作层及 `examples/` 下的测试插件类库。BIMBase 端选择 .NET Framework 4.8 x64，构建时指定 `INTEROP_TARGET_FRAMEWORK=net48`。Revit SDK 的源码和原始运行结果用于比对，BIMBase 工程无需引用 Autodesk 程序集。
+本机 CMake 默认构建 C++ Native 封装层、C# Interop 互操作层、`examples/` 下的示例插件，以及 `tests/` 下的 API 测试宿主和用例。BIMBase 端选择 .NET Framework 4.8 x64，构建时指定 `INTEROP_TARGET_FRAMEWORK=net48`。`BUILD_API_TESTS` 独立于 `BUILD_EXAMPLES`，仅在启用 net48 Interop 时生效。Revit SDK 的源码和原始运行结果用于比对，BIMBase 工程无需引用 Autodesk 程序集。
 
 以上版本信息来自原研发记录。每次涉及 SDK 差异时，依据本机实际版本、路径和用户指定的目标复核。Revit 2027.3 SDK 的 `RevitAPI.chm` 位于 Samples 的上级目录，安装目录中的 XML 和程序集可辅助比对。若版本不同，要注明各自来源。
 
@@ -306,6 +306,10 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 - 需要确认原生函数能否链接时，查看声明、实际宏展开或基类、目标对应的 x64 Release 导入库。可通过 `dumpbin /LINKERMEMBER:1` 核查符号。内联、工厂宏、虚调用需按实际实现判断。导入符号与宿主执行结果分别记录。
 
 ## 6. 示例迁移与验收
+
+单个兼容接口可以先按 [API 测试指南](../docs/ApiTests.md) 验证。BIMBase 只注册 [ApiTestHost](../tests/ApiTestHost/)，由 `BRT` 选择用例、`BRR` 按 ID 重跑。[ApiTests](../tests/ApiTests/) 引用配套 Interop，宿主按内容版本加载用例字节并在命令线程同步执行。只改用例可在软件运行时发布，修改宿主或底层则需关闭软件重新安装。
+
+[Level.Create 用例](../tests/ApiTests/DB/Level/Create.cs) 在提交后新开会话，按高程检查标高目录，并独立核对结构楼层。会话 ID 不用于跨事务匹配。离线测试覆盖反射发现、DLL 替换、异常日志和管理器交互。标高落库及撤销结果需在 BIMBase 工程副本中核验。
 
 ### 6.1. 接入示例
 

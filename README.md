@@ -4,6 +4,14 @@
 
 已完成构建时，可直接查看 [PowerShell 脚本使用指南](#powershell-脚本使用指南)。
 
+## 在 BIMBase 中快速验证 API
+
+新增一个接口用例，只需在 [tests/ApiTests](tests/ApiTests/) 下添加带 `[ApiTest]` 的 `.cs` 文件。常驻插件 [ApiTestHost](tests/ApiTestHost/) 负责管理和运行用例。完整流程见 [API 测试指南](docs/ApiTests.md)。
+
+1. 首次安装或修改了 Native、Interop、ApiTestHost 时，保存工程并关闭 BIMBase，在仓库根目录运行 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Install-ApiTestHost.ps1`。
+2. 打开可编辑的**测试工程副本**，输入 `BRT`，选中 `DB.Level.Create` 并运行。每次成功都会在当前工程中保留一条统一标高。
+3. 仅修改用例时，保持 BIMBase 打开，运行 `powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Build-ApiTests.ps1`。发布成功后，输入 `BRR` 重跑，或用 `BRT` 选择新增用例。
+
 ## 接入梁柱支撑示例
 
 [CreateBeamsColumnsBraces](docs/CreateBeamsColumnsBraces.md) 在 .NET Framework 4.8 下包含 [BIMBase 入口](examples/CreateBeamsColumnsBraces/Host/FrameApplication.cs)、[三个命令](examples/CreateBeamsColumnsBraces/Host/Commands.cs)、[框架参数与预览](examples/CreateBeamsColumnsBraces/UI/FrameDialog.cs)和[支撑管理](examples/CreateBeamsColumnsBraces/UI/BraceDialog.cs)。
@@ -48,7 +56,7 @@ cmake -S . -B build -G "Visual Studio 18 2026" -A x64 -DBIMBASE_SDK_ROOT=D:/Kit 
 cmake --build build --config Release
 ```
 
-输出目录为 `build/bin/Release/`。如只需构建某个示例及其依赖，使用 `cmake --build build --config Release --target CreateBeamsColumnsBraces`。配置时使用 `-DBUILD_EXAMPLES=OFF` 可仅保留两层 DLL，`-DBUILD_INTEROP=OFF` 则只构建 Native。
+输出目录为 `build/bin/Release/`。单独构建 API 测试宿主、初始用例及其依赖，使用 `cmake --build build --config Release --target ApiTestHost`。梁柱支撑示例的目标为 `CreateBeamsColumnsBraces`。仅保留两层 DLL 时配置 `-DBUILD_EXAMPLES=OFF -DBUILD_API_TESTS=OFF`，只构建 Native 时配置 `-DBUILD_INTEROP=OFF`。
 
 ## 新增测试插件
 
@@ -129,7 +137,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\New-BIMB
 
 | 参数 | 用法 |
 | --- | --- |
-| `-PluginName` | 必填。对应 `examples\<插件名>\<插件名>.csproj`，也可写为 `-Name` |
+| `-PluginName` | 必填。`ApiTestHost` 对应 `tests\ApiTestHost`，其他插件对应 `examples\<插件名>\<插件名>.csproj`，也可写为 `-Name` |
 | `-EntryAssembly` | 可选。指定已编译的 .NET Framework 4.8 入口 DLL。省略时使用 `build\bin\Release\<插件名>.dll` |
 | `-PluginDir` | 可选。指定软件注册目录，默认使用 `%ProgramData%\PKPM\BIMBase\Plugins\Pro\V1.6\c#plugin`。更改此参数后仍会同步示例目录中的副本 |
 | `-PluginId` | 可选。传入已申请的 GUID。省略时优先沿用注册目录中的 ID，其次读取示例目录的副本。两处都没有时生成本地测试 GUID |

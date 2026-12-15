@@ -1,7 +1,9 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-    按示例名称生成同一份 .plugin，分别写入示例目录和 BIMBase 注册目录。
+    按项目名称生成同一份 .plugin，分别写入插件项目目录和 BIMBase 注册目录。
+.EXAMPLE
+    .\scripts\New-BIMBasePlugin.ps1 ApiTestHost
 .EXAMPLE
     .\scripts\New-BIMBasePlugin.ps1 -PluginName CreateBeamsColumnsBraces -WhatIf
 .EXAMPLE
@@ -33,11 +35,15 @@ function Read-BIMBaseManifest([string]$Path) {
 }
 
 $root = Split-Path -Parent $PSScriptRoot
-$example = Join-Path $root "examples\$PluginName"
-if ($PluginName -eq 'Template' -or !(Test-Path -LiteralPath "$example\$PluginName.csproj" -PathType Leaf)) {
-    throw "请指定 examples 下已有的同名示例工程。$PluginName"
+$projectDir = if ($PluginName -eq 'ApiTestHost') {
+    Join-Path $root 'tests\ApiTestHost'
+} else {
+    Join-Path $root "examples\$PluginName"
 }
-$PluginName = (Get-Item -LiteralPath $example).Name
+if ($PluginName -eq 'Template' -or !(Test-Path -LiteralPath "$projectDir\$PluginName.csproj" -PathType Leaf)) {
+    throw "请指定 ApiTestHost 或 examples 下已有的同名示例工程。$PluginName"
+}
+$PluginName = (Get-Item -LiteralPath $projectDir).Name
 if ([string]::IsNullOrWhiteSpace($EntryAssembly)) {
     $EntryAssembly = Join-Path $root "build\bin\Release\$PluginName.dll"
 }
@@ -65,8 +71,8 @@ if ($plugin.SelectSingleNode('LoadStatus').InnerText -ne 'false') {
 }
 
 $registered = Join-Path $PluginDir "$PluginName.plugin"
-$local = Join-Path $example "$PluginName.plugin"
-# 优先沿用注册目录中的 ID，其次沿用示例目录中的 ID。新插件可传入已申请的 ID。
+$local = Join-Path $projectDir "$PluginName.plugin"
+# 优先沿用注册目录中的 ID，其次沿用插件项目中的 ID。新插件可传入已申请的 ID。
 foreach ($file in $registered, $local) {
     if (!(Test-Path -LiteralPath $file -PathType Leaf)) { continue }
     $previous = (Read-BIMBaseManifest $file).SelectSingleNode('/BIMBasePlugins/Plugin')

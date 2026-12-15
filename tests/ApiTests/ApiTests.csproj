@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <PlatformTarget>x64</PlatformTarget>
+    <LangVersion>12.0</LangVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+    <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+    <!-- 嵌入调试符号，热加载只需发布一个文件。 -->
+    <DebugType>embedded</DebugType>
+  </PropertyGroup>
+  <ItemGroup Condition="'$(BIMBaseInteropAssembly)' != ''">
+    <Reference Include="BIMBase.Revit.Interop">
+      <HintPath>$(BIMBaseInteropAssembly)</HintPath>
+      <Private>false</Private>
+    </Reference>
+  </ItemGroup>
+  <ItemGroup Condition="'$(BIMBaseInteropAssembly)' == ''">
+    <ProjectReference Include="..\..\managed\BIMBase.Revit.Interop\BIMBase.Revit.Interop.csproj" />
+  </ItemGroup>
+</Project>
