@@ -15,6 +15,8 @@ set(native_sources
     src/application/FrameOperations.cpp
 
     # 与 KIT 无关的建模规则及几何计算
+    src/model/DatumLevel.h
+    src/model/DatumLevel.cpp
     src/model/MemberDraft.h
     src/model/MemberDraft.cpp
     src/model/BraceLayout.h
@@ -23,6 +25,8 @@ set(native_sources
     # BIMBase KIT 适配
     src/kit/BimBaseSdk.h
     src/kit/UndoGroup.h
+    src/kit/DatumStore.h
+    src/kit/DatumStore.cpp
     src/kit/ProjectCatalog.h
     src/kit/ProjectCatalog.cpp
     src/kit/MemberStore.h
@@ -65,7 +69,7 @@ target_include_directories(BIMBase.Revit.Native PUBLIC include PRIVATE
     "${kit_include}/Share/TgGe" "${kit_include}/Share/boost" "${BIMBASE_SDK_ROOT}/Depend/include")
 # 链接原生库
 foreach(lib IN ITEMS BPPlatform BPUIFrameWork BPDataCore BPDataExt P3DDC
-                     P3DGeomObject P3DGeomBase PBBimCoreModel Struct_Model)
+                     P3DGeomObject P3DGeomBase PBBimCoreModel Struct_Model BPLevelDataModule)
     unset(kit_import)
     find_library(kit_import NAMES "${lib}" NO_CACHE REQUIRED NO_DEFAULT_PATH
         PATHS "${BIMBASE_SDK_ROOT}/Libs/Release" "${kit_lib}" "${kit_lib}/P3DCore" "${kit_lib}/Share")

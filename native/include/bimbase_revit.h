@@ -27,8 +27,8 @@ extern "C" {
 #define BR_NOEXCEPT
 #endif
 
-/// @brief v3 新增曲线放置。旧版 v2 入口及其结构布局保持兼容。
-enum { BR_ABI_VERSION = 3 };
+/// @brief v4 新增标高创建，保留 v2、v3 的入口和结构布局。
+enum { BR_ABI_VERSION = 4 };
 
 /// @brief 除 br_last_error() 外，所有导出函数均返回以下状态码。
 enum {
@@ -87,11 +87,11 @@ typedef struct BR_Key {
     int64_t class_id, data_id;
 } BR_Key;
 
-/// @brief 按高程排序的标高记录，层底记录同时携带所属楼层信息。
+/// @brief 标高记录。结构层底记录同时携带所属楼层信息。
 typedef struct BR_Level {
     BR_Id id;
     double elevation;
-    double height;  ///< 层高，独立层顶记录为 0。
+    double height;  ///< 层高，独立层顶和统一标高为 0。
     int32_t floor_number;
 } BR_Level;
 
@@ -135,7 +135,7 @@ BR_API const char *br_last_error(void) BR_NOEXCEPT;
  * @param[in] abi 调用方使用的 BR_ABI_VERSION。
  * @param[in] name_utf8 非空的 UTF-8 事务名称，用于工程撤销记录。
  * @param[out] session 新会话句柄。结束后仍需调用 br_close()。
- * @param[out] levels 标高目录的条目数，包含独立层顶。
+ * @param[out] levels 初始结构边界数（含独立层顶），v4 还计入工程统一标高。
  * @param[out] family_symbol_count 工程已有截面生成的初始类型条目数。
  * @retval BR_OK 会话已打开，尚未修改工程。
  * @retval BR_FAILED 版本、参数、活动工程或会话状态不满足要求，或目录读取失败。
@@ -144,13 +144,23 @@ BR_API int32_t br_begin(int32_t abi, const char *name_utf8, BR_Session *session,
                         int32_t *family_symbol_count) BR_NOEXCEPT;
 
 /**
- * @brief 按目录下标读取一个标高，供调用方构造楼层的底、顶标高关系。
+ * @brief 按目录下标读取事务开始时的标高快照，供调用方构造楼层的底、顶标高关系。
  * @param[in] session 已打开的会话。
- * @param[in] index 从 0 开始的标高下标，按高程升序排列。
- * @param[out] level 标高快照。创建构件使用其中的 id，独立层顶的 height 为 0。
+ * @param[in] index 从 0 开始。结构边界按高程升序排列，v4 在其后追加统一标高，保持楼层底顶相邻。
+ * @param[out] level 标高快照。创建构件使用其中的 id，统一标高须与唯一的结构边界等高。
  * @return 成功返回 BR_OK，读取失败返回 BR_FAILED。
  */
 BR_API int32_t br_level(BR_Session session, int32_t index, BR_Level *level) BR_NOEXCEPT;
+
+/**
+ * @brief 按绝对高程暂存工程统一标高，提交时创建 BPLevelData。
+ * @param[in] session 当前可写会话。
+ * @param[in] elevation 有限高程，单位为英尺。
+ * @param[out] level 新标高的会话 ID 及高程，层高和楼层号均为 0。
+ * @return 成功返回 BR_OK，统一标高重复、输入或事务状态无效时返回会话错误码。
+ * @note 不创建物理楼层或平面视图。br_level() 仍读取初始快照。
+ */
+BR_API int32_t br_create_level(BR_Session session, double elevation, BR_Level *level) BR_NOEXCEPT;
 
 /**
  * @brief 按目录下标读取族类型及其对应的 BIMBase 截面业务键。
@@ -277,7 +287,7 @@ BR_API int32_t br_set_level(BR_Session session, BR_Id instance, int64_t paramete
 BR_API int32_t br_set_offset(BR_Session session, BR_Id instance, int64_t parameter, double feet) BR_NOEXCEPT;
 
 /**
- * @brief 校验并提交暂存的构件、框架替换或支撑批次，非空写入合并为一个撤销组。
+ * @brief 校验并提交暂存的标高、构件、框架替换或支撑批次，非空写入合并为一个撤销组。
  * @param[in] session 要提交的会话。调用方完成业务键查询后仍须调用 br_close()。
  * @retval BR_OK 提交成功，普通空事务也可成功。
  * @retval BR_FAILED 会话无效、校验失败、此前写入请求已失败或本次写入失败。

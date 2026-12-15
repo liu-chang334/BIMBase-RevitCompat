@@ -27,13 +27,16 @@ namespace {
 /**
  * @brief 读取当前结构楼层表，排除非模型层和夹层，按层底高程升序排列。
  * @return 可用于建模的楼层列表，顺序与会话中的楼层下标对应。
- * @throws std::runtime_error 无有效楼层表、楼层高程无效或层高不满足要求。
+ * @param[in] allowMissingList 允许无活动结构楼层表时返回空目录，写结构构件前仍需严格复查。
+ * @throws std::runtime_error 要求的楼层表缺失、楼层高程无效或层高不满足要求。
  */
-std::vector<PBStoreyPtr> readModelStoreys() {
+std::vector<PBStoreyPtr> readModelStoreys(bool allowMissingList = false) {
     auto *manager = PBStoreyManager::GetStoreyManagerByDomain(PBBimDomain::Struct);
     auto list = manager ? manager->GetCurrentStoreyList() : PBStoreyListPtr();
     if (list.get() && list->GetName() == STRUCT_UM_BUILD3D)
         list = manager->GetStoreyListByName(STRUCT_UM_FLOOR_STOREY_LISTNAME);
+    if (!list.get() && allowMissingList)
+        return {};
     require(list.get(), "Open a structural storey list in BIMBase.");
 
     std::vector<PBStoreyPtr> result;
@@ -51,9 +54,9 @@ std::vector<PBStoreyPtr> readModelStoreys() {
 }
 }  // namespace
 
-std::vector<model::LevelRecord> readLevels() {
+std::vector<model::LevelRecord> readLevels(bool allowMissingList) {
     std::vector<model::LevelRecord> levels;
-    const auto storeys = readModelStoreys();
+    const auto storeys = readModelStoreys(allowMissingList);
     for (size_t i = 0; i < storeys.size(); ++i) {
         const auto &storey = storeys[i];
         const double base = storey->GetElevation(), height = storey->GetHeight();

@@ -89,11 +89,11 @@ Kit 中补查出的能力包括族与类型、结构楼层、材料、桩和承�
 
 | 专业归属 | 独立接口及重载 | 直接封装 | 需微调 | 调整较多 | 映射合计 |
 | --- | ---: | ---: | ---: | ---: | ---: |
-| 结构专用 | 114 | 4 | 47 | 70 | 121 |
+| 结构专用 | 113 | 4 | 47 | 69 | 120 |
 | 建筑相关 | 21 | 2 | 9 | 10 | 21 |
 | 建筑与结构共用 | 21 | 4 | 13 | 4 | 21 |
 | 机电专用 | 6 | 0 | 4 | 2 | 6 |
-| 跨专业通用 | 318 | 44 | 170 | 109 | 323 |
+| 跨专业通用 | 319 | 44 | 170 | 110 | 324 |
 | **合计** | **479** | **54** | **243** | **195** | **492** |
 
 - **结构专用**包括梁柱斜杆、结构墙板创建、基础、分析、荷载、钢筋等。某些 Revit 签名也能用于其他专业，本清单中对应条目只覆盖所列结构路径。
@@ -106,7 +106,7 @@ Kit 中补查出的能力包括族与类型、结构楼层、材料、桩和承�
 
 | 专业归属 | 功能模块 | 直接封装 | 需微调 | 调整较多 | 映射小计 |
 | --- | --- | ---: | ---: | ---: | ---: |
-| 结构专用 | 结构构件、洞口、楼层与类型 | 0 | 18 | 27 | 45 |
+| 结构专用 | 结构构件、洞口、楼层与类型 | 0 | 18 | 26 | 44 |
 | 结构专用 | 基础、桩与承台 | 0 | 4 | 6 | 10 |
 | 结构专用 | 桁架与构件端部编辑 | 0 | 3 | 3 | 6 |
 | 结构专用 | 分析模型与支座 | 2 | 5 | 10 | 17 |
@@ -120,7 +120,7 @@ Kit 中补查出的能力包括族与类型、结构楼层、材料、桩和承�
 | 建筑与结构共用 | 建筑与结构平面关联查询 | 0 | 1 | 0 | 1 |
 | 建筑与结构共用 | 墙板复合构造 | 2 | 7 | 2 | 11 |
 | 机电专用 | 机电直线管段与端口 | 0 | 4 | 2 | 6 |
-| 跨专业通用 | 轴网与楼层公共操作 | 2 | 9 | 6 | 17 |
+| 跨专业通用 | 轴网与楼层公共操作 | 2 | 9 | 7 | 18 |
 | 跨专业通用 | 族资源、宿主关系与图形材质 | 1 | 4 | 10 | 15 |
 | 跨专业通用 | 宿主、文档、事务与查询 | 4 | 40 | 25 | 69 |
 | 跨专业通用 | 参数与单位 | 3 | 15 | 8 | 26 |
@@ -267,11 +267,11 @@ flowchart LR
 
 ### 3.4. 结构楼层与关联平面图（原清单遗漏的独立接口）
 
-原清单已在构件入库中使用楼层。Kit 还提供楼层数据和列表管理，可以封装为可独立创建和查询的标高对象。
+工程统一标高 `BPLevelData` 和结构楼层 `PBStructStorey` 分别持久化。创建标高使用统一标高模块。下表中涉及 `PBStorey` 的属性与查询候选仅描述结构楼层边界，对统一标高需另查相应数据接口。
 
 | Revit 接口 | Kit 封装对象或入口 | Kit 头文件 | x64 Release 导入库 | 专业归属 | 对齐程度 | 可对齐范围 |
 | --- | --- | --- | --- | --- | --- | --- |
-| `Level.Create(Document, double) → Level` [Revit API](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-API-MainReference/files/html/d661b7cd-dec8-6ae6-a753-b14ac2568772.htm "RevitAPI.xml 第 210561 行（原本机 XML 对照）") | `PBStructStorey` + `PBStorey::SetElevation/SetStoreyNum` + `PBStructStoreyManager::Get` + `PBStoreyManager::addStoreyAndSave` | [PBStructStorey.h:19](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStructStorey.h#L19)、[PBStorey.h:57](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStorey.h#L57)、[PBStructStoreyManager.h:23](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStructStoreyManager.h#L23)、[PBStoreyManager.h:63](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStoreyManager.h#L63) | [BPDataExt.lib](../../../Kit/Depend/Lib/X64/release/BIMBase/BPDataExt.lib) | 结构专用 | 调整较多 | 封装分配楼层序号与默认层高，并固定楼层列表及坐标基准。 |
+| `Level.Create(Document, double) → Level` [Revit API](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-API-MainReference/files/html/d661b7cd-dec8-6ae6-a753-b14ac2568772.htm "RevitAPI.xml 第 210561 行（原本机 XML 对照）") | `BPLevelDataManager::getInstace().addLevelData(project, elevationMm, name, false)`，按业务键与 GUID 核对 `BPLevelData` | [BPLevelDataManager.h:30](../../../Kit/PublicAPI/BPLevelDataModule/BPLevelDataManager.h#L30)、[BPLevelData.h:24](../../../Kit/PublicAPI/BPLevelDataModule/BPLevelData.h#L24) | [BPLevelDataModule.lib](../../../Kit/Libs/Release/BPLevelDataModule.lib) | 跨专业通用 | 调整较多 | [已实现](../managed/BIMBase.Revit.Interop/DB/Level.cs)。英尺转毫米，自动命名，提交时写入独立基准。不新增结构楼层、标高线或视图。重复限制和约束映射见 [04 §2.2.1](04Revit与BIMBase结构建模对比及封装设计记录.md#221-levelcreate-与统一标高)。 |
 | `Level.Elevation { get; set; }` [Revit API](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-API-MainReference/files/html/b5d48a18-4aa9-7457-7a6a-6d4966eaf77f.htm "RevitAPI.xml 第 210591 行（原本机 XML 对照）") | `PBStorey::GetElevation/SetElevation` + `PBStoreyManager::updateStorey` | [PBStorey.h:62](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStorey.h#L62)、[PBStoreyManager.h:65](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStoreyManager.h#L65) | [BPDataExt.lib](../../../Kit/Depend/Lib/X64/release/BIMBase/BPDataExt.lib) | 跨专业通用 | 调整较多 | 区分楼层列表基准、项目基准及共享基准，写入后联动模型和依附构件。 |
 | `Level.ProjectElevation → double` [Revit API](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-API-MainReference/files/html/895ef506-bfea-cc4e-31f8-aad2af6672e4.htm "RevitAPI.xml 第 210581 行（原本机 XML 对照）") | `PBStorey::GetElevation` + `PBStoreyList::GetBaseElevation` | [PBStorey.h:62](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStorey.h#L62)、[PbStoreyList.h:51](../../../Kit/Depend/include/BIMBase/PBBimCore/PbStoreyList.h#L51) | [BPDataExt.lib](../../../Kit/Depend/Lib/X64/release/BIMBase/BPDataExt.lib) | 跨专业通用 | 需微调 | 项目基准通过封装统一，楼层列表基准不同的项目须验证转换方向。 |
 | `Level.Name { get; set; }` [Revit API](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-API-MainReference/files/html/e372092e-ff47-71c2-1272-50ab08e5a41d.htm "RevitAPI.xml 第 305402 行（原本机 XML 对照）") | 为 `PBStorey` 的 GUID 注册名称，可用 `GetDesc/SetDesc` 存兼容项目标高名 | [PBStorey.h:60](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStorey.h#L60)、[PBStoreyManager.h:65](../../../Kit/Depend/include/BIMBase/PBBimCore/PBStoreyManager.h#L65) | [BPDataExt.lib](../../../Kit/Depend/Lib/X64/release/BIMBase/BPDataExt.lib) | 跨专业通用 | 需微调 | 只有名称规则约定后才可互换。原 BIMBase 业务依赖楼层描述时应独立存名称。 |

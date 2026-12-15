@@ -14,8 +14,8 @@ internal static partial class NativeMethods
     /// <summary>原生建模接口所在的动态库文件名。</summary>
     private const string Library = "BIMBase.Revit.Native.dll";
 
-    /// <summary>开启会话时请求的 ABI 版本。第 3 版增加曲线放置入口。</summary>
-    internal const int AbiVersion = 3;
+    /// <summary>开启会话时请求的 ABI 版本。第 4 版增加标高创建入口。</summary>
+    internal const int AbiVersion = 4;
 
     /// <summary>原生调用成功的状态码，对应 BR_OK。</summary>
     internal const int Ok = 0;

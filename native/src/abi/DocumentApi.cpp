@@ -17,8 +17,17 @@ int32_t br_level(BR_Session token, int32_t index, BR_Level *level) noexcept {
     return invokeApi([&] {
         auto &tx = requireSession(token);
         tx.requireActiveProject();
-        require(level && index >= 0 && static_cast<size_t>(index) < tx.levels().size(), "Invalid level index or output.");
-        *level = br::abi::toAbiLevel(tx.levels()[index]);
+        require(level && index >= 0 && static_cast<size_t>(index) < tx.initialLevelCount(), "Invalid level index or output.");
+        const auto i = static_cast<size_t>(index);
+        *level =
+            i < tx.levels().size() ? br::abi::toAbiLevel(tx.levels()[i]) : br::abi::toAbiLevel(tx.datums()[i - tx.levels().size()]);
+    });
+}
+
+int32_t br_create_level(BR_Session token, double elevation, BR_Level *level) noexcept {
+    return invokeWrite(token, [&](StructuralTransaction &tx) {
+        require(level, "Missing level output.");
+        *level = br::abi::toAbiLevel(tx.createLevel(elevation));
     });
 }
 

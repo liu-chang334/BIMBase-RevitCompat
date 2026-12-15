@@ -8,6 +8,7 @@
   - [2.3. Autodesk.Revit.DB.Arc.Create（圆心、半径和角度）](#23-autodeskrevitdbarccreate圆心半径和角度)
   - [2.4. Autodesk.Revit.DB.Curve.GetEndPoint](#24-autodeskrevitdbcurvegetendpoint)
 - [3. 事务方法](#3-事务方法)
+- [4. 标高创建](#4-标高创建)
 
 按 Revit 2027.3 的声明类型和重载登记本仓库已有的 C# 公开方法。签名以 Revit 为准，写全返回类型、声明类型、方法名、形参类型和名称。点击对应的 BIMBase 入口可查看实际声明。
 
@@ -95,3 +96,16 @@ public Autodesk.Revit.DB.TransactionStatus Autodesk.Revit.DB.Transaction.RollBac
 | [BIMBase.Structure.DB.Transaction.Start](../managed/BIMBase.Revit.Interop/DB/Transaction.cs#L27) | 静态方法，返回绑定当前工程的 `Transaction`，调用方用 `using` 管理会话 |
 | [BIMBase.Structure.DB.Transaction.Commit](../managed/BIMBase.Revit.Interop/DB/Transaction.cs#L94) | 返回 `void`，提交暂存操作 |
 | [BIMBase.Structure.DB.Transaction.RollBack](../managed/BIMBase.Revit.Interop/DB/Transaction.cs#L98) | 返回 `void`，丢弃未提交的操作 |
+
+## 4. 标高创建
+
+```text
+public static Autodesk.Revit.DB.Level Autodesk.Revit.DB.Level.Create(
+    Autodesk.Revit.DB.Document document,
+    System.Double elevation
+)
+```
+
+**已实现** · [BIMBase.Structure.DB.Level.Create](../managed/BIMBase.Revit.Interop/DB/Level.cs#L21)
+
+按英尺绝对高程暂存统一标高，提交时创建 `BPLevelData`。同一事务内使用返回值，重新打开事务可从 `Document.Levels` 读取。与已有或暂存统一标高间距须大于 0.03 mm。独立标高不改变楼层表，结构构件只能引用与结构边界唯一匹配的标高。见 [04 §2.2.1](04Revit与BIMBase结构建模对比及封装设计记录.md#221-levelcreate-与统一标高)。

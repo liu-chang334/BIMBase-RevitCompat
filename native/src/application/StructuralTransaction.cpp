@@ -9,10 +9,16 @@
 
 namespace br::application {
 
-StructuralTransaction::StructuralTransaction(BPProjectR project, const char *description)
-    : token_(allocateSessionId()), projectHandle_(project.getProjectHandle()), name_(description) {
+StructuralTransaction::StructuralTransaction(BPProjectR project, const char *description, bool includeDatums)
+    : token_(allocateSessionId()), projectHandle_(project.getProjectHandle()), name_(description), includeDatums_(includeDatums) {
     require(projectHandle_.isValidHandle(), "Invalid BIMBase project handle.");
-    levels_ = kit::readLevels();
+    levels_ = kit::readLevels(includeDatums_);
+    if (includeDatums_) {
+        originalDatums_ = kit::readDatumSnapshot(project);
+        datums_.reserve(originalDatums_.size());
+        for (const auto &[key, datum] : originalDatums_)
+            datums_.push_back({allocateSessionId(), datum.elevationMm, datum.name});
+    }
     familySymbols_ = kit::readFamilySymbols(project);
 }
 
@@ -38,20 +44,33 @@ void StructuralTransaction::rollBack() {
         throw RollbackUnconfirmed{};
     require(state_ == TransactionState::Started, "Transaction has ended.");
     members_.clear();
+    datums_.resize(originalDatums_.size());
     state_ = TransactionState::RolledBack;
+}
+
+const model::DatumLevel &StructuralTransaction::createLevel(double elevation) {
+    require(includeDatums_, "Level creation requires ABI v4.");
+    require(!requireActiveProject().isReadOnly(), "The BIMBase project is read-only.");
+    require(!frame_ || frame_->action != FrameEditPlan::Action::ApplyBraceBatch, "Use a separate transaction for brace management.");
+    datums_.push_back(model::planDatumLevel(datums_, allocateSessionId(), elevation));
+    return datums_.back();
 }
 
 void StructuralTransaction::commit() {
     auto &project = requireActiveProject();
     const bool rebuild = frame_ && frame_->action == FrameEditPlan::Action::ReplaceFrame;
     const bool batch = frame_ && frame_->action == FrameEditPlan::Action::ApplyBraceBatch;
+    const bool addLevels = hasPendingLevels();
     require(!rebuild || !members_.empty(), "Cannot replace a frame with an empty plan.");
-    if (!batch && members_.empty()) {
+    if (!addLevels && !batch && members_.empty()) {
         state_ = TransactionState::Committed;
         return;
     }
     require(!project.isReadOnly(), "The BIMBase project is read-only.");
-    const auto storeys = kit::verifiedStoreys(levels_);
+    // 统一标高独立于物理楼层，只有构件写入才需要结构楼层表。
+    std::vector<PBStoreyPtr> storeys;
+    if (batch || !members_.empty())
+        storeys = kit::verifiedStoreys(levels_);
 
     // 在预检与写入两个阶段都保留出错构件的上下文。
     auto forEachMember = [&](auto operation) {
@@ -81,7 +100,17 @@ void StructuralTransaction::commit() {
             profile = kit::resolveSectionProfile(project, symbol);
     });
 
-    kit::runInUndoGroup(project, name_, [&] {
+    bool writingDatums = false;
+    auto write = [&] {
+        if (addLevels || usesDatum_)
+            kit::verifyDatumSnapshot(requireActiveProject(), originalDatums_);
+        if (addLevels) {
+            kit::insertDatums(project, originalDatums_, datums_, writingDatums);
+            // 标高事件可能影响活动工程或楼层。在写构件之前再次确认。
+            requireActiveProject();
+            if (!members_.empty())
+                storeys = kit::verifiedStoreys(levels_);
+        }
         if (batch || rebuild) {
             require(kit::readMemberInventory(project, levels_) == frame_->original,
                     "Structural members changed after preview. Reopen the command.");
@@ -99,6 +128,11 @@ void StructuralTransaction::commit() {
             auto &storey = *storeys.at(levels_[draft.baseLevelIndex].storeyIndex);
             member.identity = kit::insertMember(project, storey, profile, draft, rebuild);
         });
+    };
+    kit::runInUndoGroup(project, name_, write, [&] {
+        // 撤销位置恢复不代表统一标高管理器的内存缓存已恢复。
+        if (writingDatums)
+            kit::verifyDatumRollback(requireActiveProject(), originalDatums_, datums_);
     });
     state_ = TransactionState::Committed;
 }

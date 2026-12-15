@@ -21,7 +21,8 @@ public sealed partial class Document
     /// <summary>与当前文档共用事务的族实例和临时矩形类型创建入口。</summary>
     public Creation.Document Create { get; }
 
-    /// <summary>按绝对高程升序排列的标高快照，包含独立层顶，高程单位为英尺。</summary>
+    /// <summary>事务开始时的结构边界和统一标高，按英尺高程升序排列。同高对象保留各自的 ID。</summary>
+    /// <remarks>新标高通过 Level.Create 的返回值引用，下一次打开事务时进入此快照。</remarks>
     public IReadOnlyList<LevelInfo> Levels { get; }
 
     /// <summary>实际结构楼层的只读快照。可比较相邻楼层的 Top.Id 和 Base.Id 判断连续性。</summary>
@@ -32,7 +33,7 @@ public sealed partial class Document
 
     /// <summary>读取当前会话的标高和截面目录，建立楼层快照及创建入口。</summary>
     /// <param name="transaction">已成功打开原生会话的事务。</param>
-    /// <param name="levelCount">原生目录中的标高条目数，包含独立层顶。</param>
+    /// <param name="levelCount">原生目录中的结构边界与统一标高总数。</param>
     /// <param name="familySymbolCount">按类别生成的族类型记录数，同一截面可对应多个类别。</param>
     internal Document(Transaction transaction, int levelCount, int familySymbolCount)
     {
@@ -40,7 +41,7 @@ public sealed partial class Document
         // 目录查询必须使用开启本事务时取得的同一会话。
         ulong session = transaction.Session;
 
-        // 每个标高目录条目对应一个数组位置，保留原生层的高程顺序。
+        // 先按原生目录组装楼层。统一标高独立追加在结构边界之后，不能插入楼层底顶之间。
         var levels = new LevelInfo[levelCount];
         // 楼层数可能少于标高数，只收集由真实层底和层顶组成的楼层。
         var storeys = new List<StoreyInfo>();
@@ -51,12 +52,13 @@ public sealed partial class Document
         {
             // i 是从零开始的目录下标，level.Id 才是跨接口传递的标高标识。
             NativeMethods.Check(NativeMethods.Level(session, i, out var level));
-            levels[i] = new LevelInfo(level.Id, level.Elevation);
-            _knownLevels.Add(levels[i]);
+            var registered = RegisterLevel(level);
+            levels[i] = new LevelInfo(registered.Id, registered.Elevation);
             if (previous.Height > 0)
                 storeys.Add(new StoreyInfo(previous.Number, levels[i - 1], levels[i], previous.Height));
             previous = level;
         }
+        Array.Sort(levels, (a, b) => a.Elevation != b.Elevation ? a.Elevation.CompareTo(b.Elevation) : a.Id.CompareTo(b.Id));
         Levels = Array.AsReadOnly(levels);
         Storeys = storeys.AsReadOnly();
 
@@ -70,6 +72,15 @@ public sealed partial class Document
         }
         FamilySymbols = Array.AsReadOnly(familySymbols);
         Create = new Creation.Document(this);
+    }
+
+    /// <summary>登记原生目录或暂存操作返回的标高，使构件放置可校验其 ID 和高程。</summary>
+    internal Level RegisterLevel(NativeMethods.LevelData data)
+    {
+        var level = new Level(data.Id, data.Elevation);
+        if (level.Id <= 0 || !_knownLevels.Add(level))
+            throw new InvalidOperationException("原生标高标识无效或重复。");
+        return level;
     }
 
     /// <summary>将原生 UTF-16 名称复制到托管内存，并在本事务中登记类型。</summary>

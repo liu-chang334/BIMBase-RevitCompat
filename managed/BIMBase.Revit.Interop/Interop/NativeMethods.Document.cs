@@ -21,10 +21,10 @@ internal static partial class NativeMethods
         /// <summary>标高在当前会话中的 ID。</summary>
         internal long Id;
 
-        /// <summary><c>Elevation</c> 为绝对高程，<c>Height</c> 为层高，均以英尺计。独立层顶的层高为 0。</summary>
+        /// <summary><c>Elevation</c> 为绝对高程，<c>Height</c> 为层高，均以英尺计。独立层顶及统一标高的层高为 0。</summary>
         internal double Elevation, Height;
 
-        /// <summary>层底记录对应的物理楼层号，独立层顶填 0。</summary>
+        /// <summary>层底记录对应的物理楼层号，独立层顶及统一标高填 0。</summary>
         internal int Number;
     }
 
@@ -55,6 +55,14 @@ internal static partial class NativeMethods
     /// <returns>原生状态码，0 表示成功，非零时需读取当前线程的诊断。</returns>
     [LibraryImport(Library, EntryPoint = "br_level")]
     internal static partial int Level(ulong session, int index, out LevelData level);
+
+    /// <summary>按绝对高程暂存统一标高，提交时写入工程。</summary>
+    /// <param name="session">可写会话句柄。</param>
+    /// <param name="elevation">工程高程，单位为英尺。</param>
+    /// <param name="level">标高的会话 ID 和英尺高程，层高和楼层号为零。</param>
+    /// <returns>原生状态码，非零时应立即复制诊断。</returns>
+    [LibraryImport(Library, EntryPoint = "br_create_level")]
+    internal static partial int CreateLevel(ulong session, double elevation, out LevelData level);
 
     /// <summary>读取指定目录位置的原生族类型。</summary>
     /// <param name="session">当前事务的原生会话句柄。</param>

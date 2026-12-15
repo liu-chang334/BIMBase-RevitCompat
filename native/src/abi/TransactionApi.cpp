@@ -10,7 +10,8 @@
 static_assert(sizeof(BR_Point) == 24 && sizeof(BR_Key) == 16);
 static_assert(sizeof(BR_Curve) == 80 && offsetof(BR_Curve, start) == 8 && offsetof(BR_Curve, end) == 32 &&
               offsetof(BR_Curve, point_on_arc) == 56);
-static_assert(sizeof(BR_Level) == 32 && offsetof(BR_Level, floor_number) == 24);
+static_assert(sizeof(BR_Level) == 32 && offsetof(BR_Level, id) == 0 && offsetof(BR_Level, elevation) == 8 &&
+              offsetof(BR_Level, height) == 16 && offsetof(BR_Level, floor_number) == 24);
 static_assert(sizeof(BR_FamilySymbol) == 72 && offsetof(BR_FamilySymbol, family_name) == 32 && offsetof(BR_FamilySymbol, width) == 56);
 static_assert(sizeof(BR_BraceOptions) == 40 && offsetof(BR_BraceOptions, start_offset) == 24);
 static_assert(sizeof(BR_BracePreview) == 16);
@@ -42,13 +43,14 @@ const char *br_last_error() noexcept { return diagnostic; }
 
 int32_t br_begin(int32_t abi, const char *name, BR_Session *handle, int32_t *levels, int32_t *familySymbolCount) noexcept {
     return invokeApi([&] {
-        // v3 adds br_new_family_instance without changing any v2 entry point or layout.
-        require(abi == BR_ABI_VERSION || abi == 2, "Incompatible BIMBase.Revit.Native ABI.");
+        // v3 增加曲线放置，v4 增加标高创建，旧入口和布局均保留。
+        require(abi == BR_ABI_VERSION || abi == 3 || abi == 2, "Incompatible BIMBase.Revit.Native ABI.");
         require(name && *name && handle && levels && familySymbolCount, "Missing transaction name or output.");
         require(!activeSession, "Close the previous transaction before starting another.");
-        auto tx = std::make_unique<StructuralTransaction>(br::kit::requireEditableProject(), name);
-        require(tx->levels().size() <= INT32_MAX && tx->familySymbols().size() <= INT32_MAX, "Catalog exceeds the ABI size limit.");
-        *levels = static_cast<int32_t>(tx->levels().size());
+        auto tx = std::make_unique<StructuralTransaction>(br::kit::requireEditableProject(), name, abi >= 4);
+        require(tx->initialLevelCount() <= INT32_MAX && tx->familySymbols().size() <= INT32_MAX,
+                "Catalog exceeds the ABI size limit.");
+        *levels = static_cast<int32_t>(tx->initialLevelCount());
         *familySymbolCount = static_cast<int32_t>(tx->familySymbols().size());
         *handle = tx->token();
         activeSession = std::move(tx);

@@ -55,7 +55,8 @@ void FrameEditPlan::indexBraceCandidates() {
 
 BR_BracePreview StructuralTransaction::previewBraces(const BR_BraceOptions &options) {
     auto &batch = framePlan();
-    require(batch.action == FrameEditPlan::Action::None && members_.empty(), "Use a separate transaction for brace management.");
+    require(batch.action == FrameEditPlan::Action::None && members_.empty() && !hasPendingLevels(),
+            "Use a separate transaction for brace management.");
     batch.preview = {};
     require(options.action >= BR_ADD_BRACES && options.action <= BR_KEEP_PERIMETER, "Invalid brace operation.");
     const bool add = options.action == BR_ADD_BRACES;
@@ -86,8 +87,8 @@ BR_BracePreview StructuralTransaction::previewBraces(const BR_BraceOptions &opti
 }
 
 void StructuralTransaction::stageBraces(BR_Id previewId) {
-    require(frame_ && frame_->action == FrameEditPlan::Action::None && members_.empty() && frame_->preview.id == previewId &&
-                frame_->preview.count > 0,
+    require(frame_ && frame_->action == FrameEditPlan::Action::None && members_.empty() && !hasPendingLevels() &&
+                frame_->preview.id == previewId && frame_->preview.count > 0,
             "Empty or expired brace preview.");
     const auto &options = frame_->options;
     require(options.action != BR_EDIT_BRACES || options.change_section || options.material >= 0, "Select a new section or material.");

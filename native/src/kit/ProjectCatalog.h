@@ -33,8 +33,8 @@ using SectionProfilePtr = PBBimCoreModel::PBStandardSectionProfilePtr;
 BPProjectR requireEditableProject();
 BPProjectR requireActiveProject(const BPProjectHandle &handle);
 
-/// @brief 在相邻的真实楼层之间共享标高，楼层间隙处单独保留层顶。
-std::vector<model::LevelRecord> readLevels();
+/// @brief 读取结构楼层边界。仅操作统一标高时允许工程尚无活动结构楼层表。
+std::vector<model::LevelRecord> readLevels(bool allowMissingList);
 
 /// @brief 重新枚举并复核原楼层快照，返回按高程排列的 KIT 楼层。
 std::vector<PBStoreyPtr> verifiedStoreys(const std::vector<model::LevelRecord> &levels);

@@ -17,6 +17,16 @@ template <class Catalog> size_t catalogIndex(const Catalog &catalog, BR_Id id, c
 }
 }  // namespace
 
+size_t StructuralTransaction::placementLevelIndex(BR_Id id) {
+    // 开启会话时先分配结构边界 ID，随后才登记统一标高。两个目录各自按 ID 递增。
+    if (datums_.empty() || id < datums_.front().id)
+        return catalogIndex(levels_, id, "Unknown placement level ID.");
+    const auto &datum = datums_[catalogIndex(datums_, id, "Unknown datum level ID.")];
+    const auto index = model::structuralBoundaryIndex(levels_, datum.elevationMm);
+    usesDatum_ = true;
+    return index;
+}
+
 BR_Id StructuralTransaction::stageMember(model::MemberDraft member, BR_Id familySymbolId) {
     require(!frame_ || frame_->action != FrameEditPlan::Action::ApplyBraceBatch, "Cannot mix a brace batch with new members.");
     member.familySymbolIndex = catalogIndex(familySymbols_, familySymbolId, "Unknown family symbol ID.");
@@ -30,7 +40,7 @@ BR_Id StructuralTransaction::stageMember(model::MemberDraft member, BR_Id family
 BR_Id StructuralTransaction::createColumn(BR_Point point, BR_Id familySymbolId, BR_Id levelId) {
     model::MemberDraft draft{};
     draft.kind = BR_COLUMN;
-    draft.baseLevelIndex = draft.topLevelIndex = catalogIndex(levels_, levelId, "Unknown placement level ID.");
+    draft.baseLevelIndex = draft.topLevelIndex = placementLevelIndex(levelId);
     draft.start = draft.end = model::toMillimetres(point);
     require(std::abs(draft.start.z) <= model::kGeometryToleranceMm,
             "Use column level constraints and offsets with a zero-Z placement point.");
@@ -51,7 +61,7 @@ BR_Id StructuralTransaction::createFamilyInstance(const BR_Curve &curve, BR_Id f
     if (curve.kind == BR_ARC)
         kit::fitHorizontalBeamArc(draft, model::toMillimetres(curve.point_on_arc));
 
-    const auto index = catalogIndex(levels_, levelId, "Unknown placement level ID.");
+    const auto index = placementLevelIndex(levelId);
     draft.assignFramingLevels(levels_, index, placement);
     return stageMember(std::move(draft), familySymbolId);
 }
@@ -64,7 +74,7 @@ model::MemberDraft &StructuralTransaction::findMember(BR_Id id) {
 
 void StructuralTransaction::setLevel(BR_Id instance, int64_t parameter, BR_Id levelId) {
     auto &draft = findMember(instance);
-    const auto index = catalogIndex(levels_, levelId, "Unknown level ID.");
+    const auto index = placementLevelIndex(levelId);
     if (draft.kind == BR_COLUMN && parameter == BR_BASE_LEVEL)
         draft.baseLevelIndex = index;
     else if ((draft.kind == BR_COLUMN && parameter == BR_TOP_LEVEL) || (draft.kind == BR_BRACE && parameter == BR_REFERENCE_LEVEL))

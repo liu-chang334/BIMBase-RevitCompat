@@ -6,6 +6,7 @@
     - [2.1.1. 从 BIMBase 标准截面生成族和类型](#211-从-bimbase-标准截面生成族和类型)
     - [2.1.2. 从选定的族类型写回梁实例](#212-从选定的族类型写回梁实例)
   - [2.2. 标高与楼层归属](#22-标高与楼层归属)
+    - [2.2.1. Level.Create 与统一标高](#221-levelcreate-与统一标高)
   - [2.3. 梁轴线与构件创建](#23-梁轴线与构件创建)
   - [2.4. 连续建梁与轴网分跨](#24-连续建梁与轴网分跨)
   - [2.5. 事务与构件标识](#25-事务与构件标识)
@@ -148,6 +149,18 @@ for (int category : {BR_COLUMNS, BR_FRAMING}) {
 - **BIMBase 结构侧**　`PBStorey` 以层底标高和层高定义一个结构楼层。梁写入工程时需要明确所属楼层。
 - **封装层**　由层底标高和层高计算 `StoreyInfo.Base`、`Top`。当同一标高既是下层层顶又是上层层底时，按[当前规则](../native/src/model/MemberDraft.cpp#L20)将梁归入下层，端点高程保持不变。
 
+#### 2.2.1. Level.Create 与统一标高
+
+**Revit 契约。** 本机 [2027.3 SDK 帮助](../../../Revit%202027.3%20SDK/RevitAPI.chm) 的 `Level.Create` 主题（程序集 27.3.0.0）、安装版 `RevitAPI.xml` 第 210561 行和程序集 27.0.4.0 元数据均指向唯一的静态重载 [Level.Create(Document, double)](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-API-MainReference/files/html/d661b7cd-dec8-6ae6-a753-b14ac2568772.htm)。`Level → DatumPlane → Element` 表示带元素身份的水平基准。方法在可写文档事务中接收英尺高程并返回新标高，帮助页列出空参数异常。[AutoRoute](../../../Revit%202027.3%20SDK/Samples/AutoRoute/CS/Command.cs#L162) 使用零高程，[FrameBuilder](../../../Revit%202027.3%20SDK/Samples/FrameBuilder/CS/FrameData.cs#L416) 按绝对高程连续创建并将新 ID 交给独立的 `ViewPlan.Create`，[LevelsProperty](../../../Revit%202027.3%20SDK/Samples/LevelsProperty/CS/Command.cs#L159) 另行命名。
+
+**创建路径。** [Level.Create](../managed/BIMBase.Revit.Interop/DB/Level.cs) 经 `Transaction.Write → br_create_level → StructuralTransaction::createLevel` 暂存。[DatumLevel.cpp](../native/src/model/DatumLevel.cpp) 将工程 Z 高程从英尺换算为毫米，按“标高 1、标高 2……”寻找空闲名称。允许零值、负值和任意创建顺序。为避免 KIT 按高程检索时出现歧义，已有和暂存的统一标高间距须大于 0.03 mm。这是本兼容层的限制。未提供共享坐标转换、标高线、平面视图或后续名称编辑。
+
+**身份和约束。** [统一标高模块](02结构模块原生头解析.md#24-统一标高与结构楼层) 的 `BPLevelData` 可独立存在。创建时不改楼层表，也不假定层高。v4 的 `br_level` 先返回原结构边界，再返回持久化的统一标高。[Document](../managed/BIMBase.Revit.Interop/DB/Document.cs) 先构造 `Storeys`，再按高程及 ID 排序生成 `Levels`。两者都是事务开始时的快照，暂存标高通过返回值引用。统一标高与等高的结构边界使用不同会话 ID。构件使用统一标高时，按 0.01 mm 几何容差查找唯一结构边界，再沿用梁、柱或支撑的约束规则。无匹配或多匹配时拒绝放置。这里只确定放置归属，未建立跨事务标高联动关系。
+
+**写入与恢复。** `br_commit` 复核原工程和统一标高快照，在同一撤销组内先写标高，再写构件。支撑批处理单独提交。[DatumStore.cpp](../native/src/kit/DatumStore.cpp) 刷新管理器，调用 `BPLevelDataManager::getInstace().addLevelData(project, elevationMm, name, false)`。每次调用后复核工程，按名取得新业务键，独立枚举工程 `BPLevelData` 行，核对新旧键、GUID、名称和高程。写入异常时按原撤销位置恢复，再刷新缓存并核对原快照。恢复无法确认时返回 `BR_ROLLBACK_UNCONFIRMED`。
+
+**验证状态。** 已静态核对 SDK、导入符号与源码。仍需编译两个托管目标及 x64 Release 原生层，在宿主副本验证无楼层时单独创建、同一事务多次创建、重开工程后的高程与身份、重复输入、混合构件写入、工程切换、失败恢复、单步撤销和重做。重点比对工程数据与管理器缓存，以及是否出现意外楼层或视图。
+
 ### 2.3. 梁轴线与构件创建
 
 - **Revit 侧**　`Document.Create.NewFamilyInstance(Curve, FamilySymbol, Level, StructuralType)` 用定位曲线放置族实例。`StructuralType.Beam` 指定梁，直梁轴线由 `Line.CreateBound` 生成。
@@ -201,6 +214,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 | --- | --- | --- | --- | --- |
 | 事务、释放与错误 | `DB/Transaction.cs`、`Exceptions/InteropException.cs` | `NativeMethods.cs` | `abi/TransactionApi.cpp`、`abi/ApiCall.h` | `application/StructuralTransaction.cpp`、`kit/UndoGroup.h` |
 | 查目录、实例键 | `DB/Document.cs` | `NativeMethods.Document.cs` | `abi/DocumentApi.cpp` | `kit/ProjectCatalog.cpp`、`abi/CatalogConversion.h`、`kit/MemberInventory.cpp` |
+| 创建统一标高 | `DB/Level.cs` | `NativeMethods.Document.cs` | `abi/DocumentApi.cpp` | `application/StructuralTransaction.cpp`、`model/DatumLevel.cpp`、`kit/DatumStore.cpp` |
 | 创建实例、声明临时类型 | `Creation/Document.cs` | `NativeMethods.Creation.cs` | `abi/CreationApi.cpp` | `application/MemberCreation.cpp`、`model/MemberDraft.cpp`、`kit/MemberWriter.cpp` |
 | 标高、偏移和材料 | `DB/Document.Parameters.cs` | `NativeMethods.Document.cs` | `abi/DocumentApi.cpp` | `application/MemberCreation.cpp`、`kit/MemberWriter.cpp` |
 | 框架替换 | `DB/Document.Frame.cs` | `NativeMethods.Document.cs` | `abi/DocumentApi.cpp` | `application/FrameOperations.cpp`、`kit/MemberInventory.cpp` |
@@ -254,7 +268,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 
 | 项目 | 当前约定与检查动作 |
 | --- | --- |
-| ABI 与版本 | 对照公共头文件、`extern "C"` 定义和 `LibraryImport` 三处。当前 Interop 请求 v3，Native 接受 v2、v3。保留旧入口及布局。若确需变更，明确兼容策略并同步两侧版本检查 |
+| ABI 与版本 | 当前 Interop 请求 v4，Native 接受 v2、v3、v4。旧版目录只含结构边界。v4 新增 `br_create_level`，复用 32 字节 `BR_Level`，保留旧入口及布局。Native 依赖宿主的 `BPLevelDataModule.dll` |
 | 布局和调用 | Windows x64。逐一核对数值宽度、符号、枚举值、对齐、字段顺序、指针方向和 `ref/out`。例如 `BR_Session` 对应 `ulong`，`BR_Id` 对应 `long`。变更结构时检查原生 `static_assert` 及托管布局 |
 | 字符串和异常 | 事务名、线程诊断使用 UTF-8。族名和类型名使用 UTF-16，目录字符串由 Native 持有并由托管端复制。C++ 异常在导出边界转为状态码，失败后在下次原生调用前复制 `br_last_error()` |
 | 单位和坐标 | 坐标、偏移和标高等接口长度用英尺，KIT 内部用毫米，`1 ft = 304.8 mm`。明确标记 `Mm` 或 `_mm` 的截面输入用整数毫米。区分绝对坐标与相对标高的偏移 |

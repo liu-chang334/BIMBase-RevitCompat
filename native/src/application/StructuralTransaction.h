@@ -4,6 +4,7 @@
  */
 #pragma once
 #include "kit/MemberStore.h"
+#include "kit/DatumStore.h"
 
 namespace br::application {
 
@@ -29,15 +30,18 @@ public:
      * @brief 绑定活动工程，按结构楼层生成标高目录，并为已有截面建立共享类型目录。
      * @param[in] project 会话绑定的可编辑工程。
      * @param[in] description 提交时用于撤销组的事务名称。
+     * @param[in] includeDatums 从 ABI v4 起读入统一标高，旧版只枚举结构边界。
      * @throws std::runtime_error 楼层标高、层高或截面目录无法通过校验。
      */
-    StructuralTransaction(BPProjectR project, const char *description);
+    StructuralTransaction(BPProjectR project, const char *description, bool includeDatums);
 
     /// @brief 释放会话目录、构件草稿和预览快照，未提交的操作随会话丢弃。
     ~StructuralTransaction();
 
     BR_Session token() const noexcept { return token_; }
     const std::vector<model::LevelRecord> &levels() const noexcept { return levels_; }
+    const std::vector<model::DatumLevel> &datums() const noexcept { return datums_; }
+    size_t initialLevelCount() const noexcept { return levels_.size() + originalDatums_.size(); }
     const std::deque<kit::FamilySymbolRecord> &familySymbols() const noexcept { return familySymbols_; }
 
     /// @brief 写入前确认事务状态、历史失败和活动工程。只读查询无须进入写入状态。
@@ -52,6 +56,14 @@ public:
      * @throws std::runtime_error 原工程已关闭或不再是活动工程。
      */
     BPProjectR requireActiveProject() const;
+
+    /**
+     * @brief 暂存一个统一标高，不改动结构楼层及已暂存构件的目录下标。
+     * @param[in] elevation 工程绝对高程，单位为英尺。
+     * @return 新标高记录，引用有效至下一次暂存标高或事务结束。
+     * @throws std::runtime_error 标高重复、高程无效，或当前会话不允许创建标高。
+     */
+    const model::DatumLevel &createLevel(double elevation);
 
     /**
      * @brief 按平面点暂存柱，约束及偏移在提交前另设。
@@ -143,7 +155,7 @@ public:
     void stageBraces(BR_Id previewId);
 
     /**
-     * @brief 复核楼层、截面及所需的构件快照，统一写入暂存构件或执行支撑批次。
+     * @brief 复核工程快照，在同一撤销组中写入统一标高及构件或执行支撑批次。
      * @note 普通空事务可直接结束。框架替换必须提供新构件。写入失败时尝试恢复原撤销位置。
      * @throws RollbackUnconfirmed 写入失败且无法确认工程已恢复。
      * @throws std::runtime_error 数据校验失败或构件写入结果不符合要求。
@@ -170,9 +182,19 @@ private:
     TransactionState state_ = TransactionState::Started;
     char failure_[1024] = {};  ///< 首次写入失败的诊断。
     std::vector<model::LevelRecord> levels_;
+    const bool includeDatums_;
+    kit::DatumSnapshot originalDatums_;  ///< 按工程业务键复查统一标高。
+    std::vector<model::DatumLevel> datums_;  ///< 按会话 ID 递增，原始快照之后的条目为待创建标高。
+    bool usesDatum_ = false;  ///< 构件引用已有统一标高时，提交也须复核其身份和高程。
     std::deque<kit::FamilySymbolRecord> familySymbols_;  ///< 追加临时类型不会使已借出的字符串指针失效。
     std::map<BR_Id, StagedMember> members_;  ///< 临时 ID 递增，按创建顺序写入。
     std::unique_ptr<FrameEditPlan> frame_;
+
+    /// @brief 原始目录长度固定，尾部新增项只在提交时写入。
+    bool hasPendingLevels() const noexcept { return datums_.size() > originalDatums_.size(); }
+
+    /// @brief 将结构边界 ID 或等高统一标高 ID 解析为原结构目录下标。
+    size_t placementLevelIndex(BR_Id id);
 
     /// @brief 核对类型目录和写入模式，登记已完成几何校验的构件。
     BR_Id stageMember(model::MemberDraft member, BR_Id familySymbolId);
