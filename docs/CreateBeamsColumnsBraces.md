@@ -1,6 +1,6 @@
 # CreateBeamsColumnsBraces 源码迁移
 
-以 `REVIT_SDK_SAMPLES_DIR/CreateBeamsColumnsBraces/CS` 中的 `CreateBeamsColumnsBraces.cs` 和 `CreateBeamsColumnsBracesForm.cs` 为行为基线。BIMBase 端直接使用 `BIMBase.Revit.Interop`，复现按柱网批量生成多层框架的功能。以下数量和坐标由源码推算，待手工对照。
+以 `REVIT_SDK_SAMPLES_DIR/CreateBeamsColumnsBraces/CS` 中的 `CreateBeamsColumnsBraces.cs` 和 `CreateBeamsColumnsBracesForm.cs` 为行为基线。BIMBase 端通过 `BIMBase.Revit.Interop.dll` 中的 `BIMBase.Structure` 接口，复现按柱网批量生成多层框架的功能。以下数量和坐标由源码推算，待手工对照。
 
 ## BIMBase 命令入口
 
@@ -28,7 +28,7 @@
 `CreateFrame` 和 `CreateDefaultFrame` 直接追加构件，保留无界面调用方式，跳过重建和标记。例如下面的调用会按 3 × 2 柱网写入两层框架。
 
 ```csharp
-using BIMBase.Revit.Interop;
+using BIMBase.Structure.DB.Structure;
 
 var keys = BIMBase.Revit.Examples.CreateBeamsColumnsBraces.CreateFrame(options =>
 {
@@ -48,8 +48,8 @@ var keys = BIMBase.Revit.Examples.CreateBeamsColumnsBraces.CreateFrame(options =
 
 | 原示例 | BIMBase 重写 |
 | --- | --- |
-| `Command.Execute`、`Transaction` | `CreateFrame` 启动一次 `StructuralTransaction`，同一会话内读取目录、配置参数、提交及回读业务键。 |
-| `Initialize` 枚举标高及族类型 | 使用 `Levels` 和 `Symbols`，按结构类别筛选。窗体显示截面类型名和描述，选择对应当前会话内的 ID。 |
+| `Command.Execute`、`Transaction` | `CreateFrame` 启动一次 `DB.Transaction`，同一会话内读取目录、配置参数、提交及回读业务键。 |
+| `Initialize` 枚举标高及族类型 | 使用 `Levels` 和 `FamilySymbols`，按结构类别筛选。窗体显示截面类型名和描述，选择对应当前会话内的 ID。 |
 | `TextBoxRefresh` 与窗体校验 | 默认柱距 6096 mm（20 英尺），X、Y 各 2 个柱点，1 层。柱距范围为 (5, 30000] 英尺，X、Y 各为 1 至 20 的整数，层数上限取 10 和从最低层起的连续可用楼层数中的较小值。 |
 | `CreateMatrix` | 工程原点为起点，第 i、j 个柱点为 `(i × 柱距, j × 柱距, 0)`，从 0 开始计数。柱点数与跨数相差 1。 |
 | `AddInstance` | 自最低标高向上逐层生成。在同一层先创建全部斜撑，再创建梁，最后放柱。沿 Y 逐行遍历，每个点依次连接 +X 和 +Y 的相邻点。 |
@@ -73,35 +73,61 @@ var keys = BIMBase.Revit.Examples.CreateBeamsColumnsBraces.CreateFrame(options =
 
 ## Interop 与 Native 接口
 
-[手动构建与调用说明](../README.md) · [多层建模示例](../examples/CreateBeamsColumnsBraces/CreateBeamsColumnsBraces.cs) · [C ABI](../native/include/bimbase_revit.h) · [C# 接口](../managed/BIMBase.Revit.Interop/StructuralTransaction.cs)
+[手动构建与调用说明](../README.md) · [多层建模示例](../examples/CreateBeamsColumnsBraces/CreateBeamsColumnsBraces.cs) · [C ABI](../native/include/bimbase_revit.h) · [事务](../managed/BIMBase.Revit.Interop/DB/Transaction.cs) · [工程文档](../managed/BIMBase.Revit.Interop/DB/Document.cs) · [创建接口](../managed/BIMBase.Revit.Interop/Creation/Document.cs)
 
 ### C# 成员
 
-命名空间为 `BIMBase.Revit.Interop`。示例的 `CreateFrame` 内部只调用一次 `StructuralTransaction.Start`。后续操作使用同一个实例，直到提交或取消完成。以下是签名速查。
+示例通过 `Transaction.Start(name)` 打开一次事务，用 `var doc = tx.Document` 取得当前工程。`doc` 是 `BIMBase.Structure.DB.Document`，`doc.Create` 是 `BIMBase.Structure.Creation.Document`。两者共用 `tx` 的会话。通常只需引入 `BIMBase.Structure.DB` 和 `BIMBase.Structure.DB.Structure`，需要捕获 `InteropException` 时再引入 `BIMBase.Structure.Exceptions`。
 
-| StructuralTransaction 成员 | Native 入口 | 返回值 |
+**旧插件迁移**　原 `StructuralTransaction.Start` 改为 `Transaction.Start`。提交、回滚和释放仍由 `tx` 处理，目录、参数和批处理移到 `doc`，创建方法移到 `doc.Create`。旧版 `SymbolInfo`、`tx.Symbols`、`tx.RectangularSymbol(...)` 分别对应 `FamilySymbol`、`doc.FamilySymbols`、`doc.Create.RectangularFamilySymbol(...)`。`NewColumn` 和 `NewFraming` 的类型 ID 命名实参为 `familySymbolId`。插件需更新引用代码并重新编译。本次拆分沿用 C ABI v3。
+
+| C# 调用 | Native 入口 | 返回值 |
 | --- | --- | --- |
-| `static Start(string name)` | `br_begin` | `StructuralTransaction`，由调用方负责释放 |
-| `Levels` | `br_level` | `IReadOnlyList<LevelInfo>`，启动时复制 |
-| `Symbols` | `br_symbol` | `IReadOnlyList<SymbolInfo>`，启动时复制 |
-| `Storeys` | `br_level` | 真实楼层的 `Number`、`Base`、`Top` 和 `Height` |
-| `RectangularSymbol(category, widthMm, heightMm)` | `br_rectangular_symbol` | `SymbolInfo`，整数毫米规格，延迟至提交时创建 |
-| `SetMaterial(instance, material)` | `br_set_material` | 设置暂存构件的 `StructuralMaterial` |
-| `GetGeneratedFrameCount()` | `br_frame_count` | 快照中带有有效框架标记的构件数 |
-| `PrepareFrameReplacement(confirmedCount)` | `br_prepare_frame` | 在暂存首根构件前选择重建，首次生成传查询所得的 0 |
-| `PreviewBraces(options)` | `br_preview_braces` | `BracePreview`，包含影响数量 `Count` 和操作后数量 `Remaining` |
-| `StageBraces(preview)` | `br_stage_braces` | 暂存当前会话最后一次有效预览，随后调用 `Commit()` |
-| `NewColumn(Point3 point, long symbol, long level)` | `br_new_column` | `long` 临时实例 ID |
-| `NewFraming(Point3 start, Point3 end, long symbol, long level, StructuralKind kind)` | `br_new_framing` | `long` 临时实例 ID |
-| `SetLevel(long instance, StructuralParameter parameter, long level)` | `br_set_level` | `void`，最后一个参数是标高 ID |
-| `SetOffset(long instance, StructuralParameter parameter, double feet)` | `br_set_offset` | `void`，偏移单位为英尺 |
-| `Commit()` | `br_commit` | `void`，成功后可查询业务键 |
-| `GetInstanceKey(long instance)` | `br_instance_key` | `BusinessKey`，限提交成功后至释放前 |
-| `RollBack()` | `br_rollback` | `void`，仅适用于未提交的事务 |
-| `Dispose()` | `br_close` | `void`，释放会话及未提交的数据 |
+| `Transaction.Start(string name)` | `br_begin` | `Transaction`，由调用方负责释放 |
+| `doc.Levels` | `br_level` | `IReadOnlyList<LevelInfo>`，启动时复制 |
+| `doc.FamilySymbols` | `br_symbol` | `IReadOnlyList<FamilySymbol>`，启动时复制 |
+| `doc.Storeys` | `br_level` | 真实楼层的 `Number`、`Base`、`Top` 和 `Height` |
+| `doc.Create.RectangularFamilySymbol(category, widthMm, heightMm)` | `br_rectangular_symbol` | `FamilySymbol`，整数毫米规格，延迟至提交时创建 |
+| `doc.SetMaterial(instance, material)` | `br_set_material` | 设置暂存构件的 `StructuralMaterial` |
+| `doc.GetGeneratedFrameCount()` | `br_frame_count` | 快照中带有有效框架标记的构件数 |
+| `doc.PrepareFrameReplacement(confirmedCount)` | `br_prepare_frame` | 在暂存首根构件前选择重建，首次生成传查询所得的 0 |
+| `doc.PreviewBraces(options)` | `br_preview_braces` | `BracePreview`，包含影响数量 `Count` 和操作后数量 `Remaining` |
+| `doc.StageBraces(preview)` | `br_stage_braces` | 暂存当前会话最后一次有效预览，随后调用 `Commit()` |
+| `doc.Create.NewColumn(Point3 point, long familySymbolId, long level)` | `br_new_column` | `long` 临时实例 ID |
+| `doc.Create.NewFamilyInstance(Curve curve, FamilySymbol symbol, Level level, StructuralType structuralType)` | `br_new_family_instance` | `FamilyInstance` 实例快照，`Id` 为临时实例 ID |
+| `doc.Create.NewFraming(Point3 start, Point3 end, long familySymbolId, long level, StructuralKind kind)` | `br_new_framing` | `long` 临时实例 ID |
+| `doc.SetLevel(long instance, StructuralParameter parameter, long level)` | `br_set_level` | `void`，最后一个参数是标高 ID |
+| `doc.SetOffset(long instance, StructuralParameter parameter, double feet)` | `br_set_offset` | `void`，偏移单位为英尺 |
+| `tx.Commit()` | `br_commit` | `void`，成功后可查询业务键 |
+| `doc.GetInstanceKey(long instance)` | `br_instance_key` | `BusinessKey`，限提交成功后至释放前 |
+| `tx.RollBack()` | `br_rollback` | `void`，仅适用于未提交的事务 |
+| `tx.Dispose()` | `br_close` | `void`，释放会话及未提交的数据 |
 | `InteropException.Status`、`Message` | 失败状态码、`br_last_error` | `int`、`string`，Interop 已复制错误信息 |
 
-`Point3` 的 `X/Y/Z` 和 `LevelInfo.Elevation` 为 `double`。`LevelInfo.Id`、`SymbolInfo.Id`、`SymbolInfo.FamilyId` 均为 `long`。`SymbolInfo.Section` 以及提交后查询的 `BusinessKey` 都包含 `long ClassId` 和 `long DataId`，前者标识截面，后者标识已生成的构件。创建时传入 `SymbolInfo.Id`，不要传 `FamilyId` 或截面业务键。
+`Point3` 的 `X/Y/Z` 和 `LevelInfo.Elevation` 为 `double`。`LevelInfo.Id`、`FamilySymbol.Id`、`FamilySymbol.FamilyId` 均为 `long`。`FamilySymbol.Section` 以及提交后查询的 `BusinessKey` 都包含 `long ClassId` 和 `long DataId`，前者标识截面，后者标识已生成的构件。`NewFamilyInstance` 接收 `FamilySymbol` 对象，`NewColumn` 和 `NewFraming` 接收 `FamilySymbol.Id`，不要传 `FamilyId` 或截面业务键。
+
+### 按曲线创建族实例
+
+以下示例要求工程至少有一个结构楼层，层高大于 500 mm。坐标使用英尺。可直接传入 `doc.Levels[i]`、`storey.Base` 或 `storey.Top`，这些 `LevelInfo` 快照可隐式转换为 `Level`。
+
+```csharp
+using BIMBase.Structure.DB;
+using BIMBase.Structure.DB.Structure;
+
+using var tx = Transaction.Start("创建圆弧梁");
+var doc = tx.Document;
+Level level = doc.Storeys[0].Top;
+FamilySymbol symbol = doc.Create.RectangularFamilySymbol(StructuralCategory.Framing, 300, 500);
+double z = level.Elevation;
+Curve axis = Arc.Create(new Point3(0, 0, z), new Point3(20, 0, z), new Point3(10, 5, z));
+FamilyInstance beam = doc.Create.NewFamilyInstance(axis, symbol, level, StructuralType.Beam);
+tx.Commit();
+BusinessKey key = doc.GetInstanceKey(beam.Id);
+```
+
+- 直梁和支撑使用 `Line.CreateBound(start, end)`。水平圆弧梁可用 `Arc.Create(end0, end1, pointOnArc)`，第三点决定弧段，允许取非半程点。也可按 SDK 的 CurvedBeam 示例传圆心、半径、起止角和两个正交单位向量。整圆、椭圆、样条和弧形支撑不在支持范围内。
+- 梁优先归入参考标高下方与它相接的楼层。若标高只作为层底，则使用该层。支撑可按 CreateBeamsColumnsBraces 示例传层底，也可按 FrameBuilder 示例传层顶。标高为两层共用时，支撑两端均不高于标高且至少一端在其下方时归入下层，其余归入上层。定位点保留绝对高程。
+- `FamilyInstance` 保存创建时的 `Symbol`、`Level`、`Curve` 和 `StructuralType`。后续设置支撑的 `ReferenceLevel` 不改变此快照。参数无效或写入失败时抛异常并阻止本次事务提交。示例中的族类型取自 BIMBase 截面目录或本事务声明的临时规格，均可直接使用。
 
 ### 重建和批量管理支撑
 
@@ -112,12 +138,16 @@ var keys = BIMBase.Revit.Examples.CreateBeamsColumnsBraces.CreateFrame(options =
 - 预览不写入模型。重新预览后旧结果失效，空预览不能暂存。提交时复查楼层、构件键、GUID、轴线、标记和独立支撑归属。模型发生相关变化时需重新打开命令。该检查不比较所有材料和截面属性。
 
 ```csharp
-using var tx = StructuralTransaction.Start("补齐交叉撑");
-var preview = tx.PreviewBraces(new BraceOptions(BraceAction.Add, Cross: true));
+using BIMBase.Structure.DB;
+using BIMBase.Structure.DB.Structure;
+
+using var tx = Transaction.Start("补齐交叉撑");
+var doc = tx.Document;
+var preview = doc.PreviewBraces(new BraceOptions(BraceAction.Add, Cross: true));
 // Confirm 由调用方实现，展示预计数量并征求确认。
 if (preview.Count > 0 && Confirm(preview.Count))
 {
-    tx.StageBraces(preview);
+    doc.StageBraces(preview);
     tx.Commit();
 }
 ```
@@ -126,19 +156,21 @@ if (preview.Count > 0 && Confirm(preview.Count))
 
 | 上层需要的操作 | 本次实现 | 映射与限制 |
 | --- | --- | --- |
-| `Transaction.Start`、活动文档 | `StructuralTransaction.Start(name)` → `br_begin` | 取得活动工程的 `BPProjectHandle` 和目录快照。一个命令独占一个会话，须在 BIMBase 主线程调用和释放。 |
-| 枚举 `Level` | `Levels` → `br_level` | 结构专业当前楼层表，全楼视图改用组装后的结构楼层表。仅取非夹层的模型楼层。N 个连续楼层按层底升序排列，补最后一层的层顶作为第 N+1 个标高。楼层间有间隙时单独保留前一层的层顶，窗体仅使用从最低层起的连续楼层。 |
-| 枚举 `Family` 和 `FamilySymbol` | `Symbols` → `br_symbol` | 按 `PBM_CommonData` 下的 `PBStandardSectionProfile` 业务键去重，筛选有正宽高的截面。每个截面生成柱和结构框架两个类型 ID，梁和斜撑都使用框架类型。按类别和截面类型名分配族 ID。示例直接使用选中类型的 `Id`。 |
-| 类型名称与激活 | `SymbolInfo` | `Category` 保存原生枚举，`CategoryName` 用于显示。族名来自截面类型，类型名使用截面描述和数据 ID。已有截面视为 `IsActive=true`，Interop 无需激活操作。矩形规格由 `RectangularSymbol` 显式声明，`IsPending` 为真，`Section` 为零键。仅提交真正使用的规格时才在工程内获取或创建截面。 |
-| 点创建柱 | `NewColumn` → `br_new_column` | 接受样例的零 Z 布置点和顶标高，暂存 XY。用最终底、顶标高分别加偏移计算两端坐标及 `PBStructColumn` 的高度。 |
-| 线创建梁或斜撑 | `NewFraming` → `br_new_framing` | 直梁由顶标高定位到下方的物理层。斜撑以底标高选物理层，其参考标高需设为相邻顶标高。线端点使用绝对坐标，不随参考标高二次平移。 |
-| 五个 `Parameter.Set` | `SetLevel`、`SetOffset` → `br_set_level`、`br_set_offset` | 支持上表中的参数和类型组合。柱和斜撑需跨相邻标高。Interop 两个方法正常返回 `void`，失败则抛出异常。当前参数用于生成轴线及楼层归属，未建立随标高变化自动更新的 Revit 参数约束。 |
-| 提交、获取 ID | `Commit`、`GetInstanceKey` → `br_commit`、`br_instance_key` | 提交前复查活动工程、楼层及选中截面。按原顺序创建 `PBStructBrace`、`PBStructBeam`、`PBStructColumn`，默认材料随楼层。用 `addToPBProject` 写入，回读轴线与截面。提交后可查 `BPDataKey` 的 `ClassId` 和 `DataId`。 |
-| 取消与释放 | `RollBack`、`Dispose` → `br_rollback`、`br_close` | 提交前只存在暂存数据，取消时直接丢弃。无论成功或异常，都应通过 `using` 或 `finally` 释放会话。 |
+| `Transaction.Start`、活动文档 | `Transaction.Start(name)` → `br_begin` | 取得活动工程的 `BPProjectHandle` 和目录快照。一个命令独占一个会话，须在 BIMBase 主线程调用和释放。 |
+| 枚举 `Level` | `doc.Levels` → `br_level` | 结构专业当前楼层表，全楼视图改用组装后的结构楼层表。仅取非夹层的模型楼层。N 个连续楼层按层底升序排列，补最后一层的层顶作为第 N+1 个标高。楼层间有间隙时单独保留前一层的层顶，窗体仅使用从最低层起的连续楼层。 |
+| 枚举 `Family` 和 `FamilySymbol` | `doc.FamilySymbols` → `br_symbol` | 按 `PBM_CommonData` 下的 `PBStandardSectionProfile` 业务键去重，筛选有正宽高的截面。每个截面生成柱和结构框架两个类型 ID，梁和斜撑都使用框架类型。按类别和截面类型名分配族 ID。示例直接使用选中类型的 `Id`。 |
+| 类型名称与激活 | `FamilySymbol` | `Category` 保存原生枚举，`CategoryName` 用于显示。族名来自截面类型，类型名使用截面描述和数据 ID。已有截面视为 `IsActive=true`，Interop 无需激活操作。矩形规格由 `doc.Create.RectangularFamilySymbol` 显式声明，`IsPending` 为真，`Section` 为零键。仅提交真正使用的规格时才在工程内获取或创建截面。 |
+| 点创建柱 | `doc.Create.NewColumn` → `br_new_column` | 接受样例的零 Z 布置点和顶标高，暂存 XY。用最终底、顶标高分别加偏移计算两端坐标及 `PBStructColumn` 的高度。 |
+| 曲线创建梁或斜撑 | `doc.Create.NewFamilyInstance` → `br_new_family_instance` | 为梁和支撑确定所属楼层，可直接提交。圆弧梁由 KIT 三点拟圆，按弧中点写入，回读基线时核对弧形。 |
+| 原端点接口 | `doc.Create.NewFraming` → `br_new_framing` | 直梁传层顶标高。斜撑传层底标高，需另设相邻层顶为参考标高。 |
+| 五个 `Parameter.Set` | `doc.SetLevel`、`doc.SetOffset` → `br_set_level`、`br_set_offset` | 支持上表中的参数和类型组合。柱和斜撑需跨相邻标高。Interop 两个方法正常返回 `void`，失败则抛出异常。当前参数用于生成轴线及楼层归属，未建立随标高变化自动更新的 Revit 参数约束。 |
+| 提交、获取 ID | `tx.Commit`、`doc.GetInstanceKey` → `br_commit`、`br_instance_key` | 提交前复查活动工程、楼层及选中截面。按原顺序创建 `PBStructBrace`、`PBStructBeam`、`PBStructColumn`，默认材料随楼层。用 `addToPBProject` 写入，回读轴线与截面。提交后可查 `BPDataKey` 的 `ClassId` 和 `DataId`。 |
+| 取消与释放 | `tx.RollBack`、`tx.Dispose` → `br_rollback`、`br_close` | 提交前只存在暂存数据，取消时直接丢弃。无论成功或异常，都应通过 `using` 或 `finally` 释放会话。 |
 
 ### 调用约定与失败处理
 
-- Native 使用 x64 C ABI v2，`br_begin` 的 `abi` 传 `2`，版本不匹配即拒绝打开。目录下标从 0 开始。`BR_Point`、`BR_Level`、`BR_Key`、`BR_Symbol`、`BR_BraceOptions`、`BR_BracePreview` 大小依次为 24、32、16、72、40、16 字节。`BR_Level` 层高偏移为 16，层号偏移为 24。`BR_Symbol` 中两个字符串指针的偏移为 32 和 40，类别偏移为 48，宽和高偏移为 56 和 64。
+- 新版 Interop 调用 `br_begin` 时请求 x64 C ABI v3，旧版 Native 会在打开会话时拒绝。新版 Native 保留所有 v2 入口和布局。新增 `BR_Curve` 大小为 80 字节，类型、起点、终点和弧上点的偏移依次为 0、8、32 和 56。
+- 目录下标从 0 开始。`BR_Point`、`BR_Level`、`BR_Key`、`BR_FamilySymbol`、`BR_BraceOptions`、`BR_BracePreview` 大小依次为 24、32、16、72、40、16 字节。`BR_Level` 层高偏移为 16，层号偏移为 24。`BR_FamilySymbol` 保留旧名 `BR_Symbol` 作为别名，两个字符串指针的偏移为 32 和 40，类别偏移为 48，宽和高偏移为 56 和 64。
 - C 调用返回 `BR_OK = 0`、`BR_FAILED = 1` 或 `BR_ROLLBACK_UNCONFIRMED = 2`。例外是 `br_last_error()`，它返回本线程的借用指针，须在下一次调用前复制。收到状态 2 时保留原始诊断，关闭会话，检查模型后再决定是否重试。
 - 接口侧的坐标、楼层和截面查询结果、支撑端点偏移均为英尺，带 `Mm` 或 `_mm` 的截面输入为整数毫米。KIT 内部使用毫米。坐标使用工程坐标系，不叠加楼层表的基准偏移。楼层连续性和端点回读容差为 0.01 mm。支持项目标准截面和矩形规格，不读取 RFA 或求解族参数。
 - 会话为 64 位不透明值，元素 ID 为有符号 64 位会话内标识。所有结构按 8 字节对齐上限布局。事务名传入 UTF-8，返回的 UTF-16 名称由原生层持有至关闭会话，托管侧立即复制。关闭后不得复用 ID。查询已提交实例时再按原工程、业务键及 GUID 查找，删除或撤销后查不到即报错。
@@ -152,6 +184,9 @@ if (preview.Count > 0 && Confirm(preview.Count))
 | 场景 | 输入 | 预期检查项 |
 | --- | --- | --- |
 | 默认单层 | 标高 0、10 ft，X=2、Y=2，间距 20 ft，1 层 | 4 柱、4 梁、8 斜撑，共 16 件。柱脚和柱顶分别位于 0 和 3048 mm，梁两端位于 3048 mm。 |
+| 三点圆弧梁 | 同高起点 (0,0)、终点 (20,0)、弧上点 (4,8)，单位 ft | 应写入一根半圆梁，弧中点为 (10,10)。弧上点改为 (4,-8) 后弯向另一侧。 |
+| 支撑参考标高 | 标高 0、10、20 ft，支撑端点高程 5 和 10 ft。分别传入 0 和 10 ft 标高，不再设参数 | 两次均可提交，支撑归入首层，端点高程保持不变。 |
+| 拒绝无效放置 | 分别传入上一事务的类型或标高、柱截面、共线三点、圆弧支撑 | 各次调用均应失败。捕获异常后再提交仍应失败，没有部分构件写入。 |
 | 五层柱网 | 至少 5 个连续结构楼层（含层顶共 6 个标高），X=5、Y=5，间距 20 ft，5 层 | 每层 25 柱、40 梁、80 斜撑。整批 125 柱、200 梁、400 斜撑，共 725 件。 |
 | 非零起点、多层、含内部跨 | 标高 -10、0、12 ft，X=3、Y=2，间距 20 ft，2 层 | 12 柱、14 梁、28 斜撑，共 54 件。第二层柱从 0 到 12 ft。首层斜撑从 -5 ft 到 0，第二层从 6 ft 到 12 ft。检查中间轴线上的梁和斜撑。 |
 | 单个网格点 | 标高 10、20 ft，X=1、Y=1，1 层 | 仅 1 根柱，柱底为 10 ft，柱顶为 20 ft。可发现把输入点 Z 当作柱底的错误。 |

@@ -1,22 +1,42 @@
-# 结构专业内部实现
-set(structure_sources
-    src/structure/Model.h
-    src/structure/Catalog.cpp
-    src/structure/MemberWriter.cpp
-    src/structure/Inventory.cpp
-    src/structure/BraceLayout.h
-    src/structure/BraceLayout.cpp
-    src/structure/BraceBatch.cpp)
+set(native_sources
+    # C 接口、会话和错误转换
+    src/abi/ApiCall.h
+    src/abi/CatalogConversion.h
+    src/abi/TransactionApi.cpp
+    src/abi/DocumentApi.cpp
+    src/abi/CreationApi.cpp
+    src/abi/BracesApi.cpp
 
-# 封装层构建目标
-add_library(BIMBase.Revit.Native SHARED
-    include/bimbase_revit.h
-    src/Bridge.cpp
-    src/Kit.h
-    src/Structure.h
-    src/Structure.cpp
-    ${structure_sources})
-source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src" PREFIX "Source Files" FILES ${structure_sources})
+    # 事务、构件暂存和批量操作
+    src/application/FrameEditPlan.h
+    src/application/StructuralTransaction.h
+    src/application/StructuralTransaction.cpp
+    src/application/MemberCreation.cpp
+    src/application/FrameOperations.cpp
+
+    # 与 KIT 无关的建模规则及几何计算
+    src/model/MemberDraft.h
+    src/model/MemberDraft.cpp
+    src/model/BraceLayout.h
+    src/model/BraceLayout.cpp
+
+    # BIMBase KIT 适配
+    src/kit/BimBaseSdk.h
+    src/kit/UndoGroup.h
+    src/kit/ProjectCatalog.h
+    src/kit/ProjectCatalog.cpp
+    src/kit/MemberStore.h
+    src/kit/MemberInventory.cpp
+    src/kit/BeamGeometry.cpp
+    src/kit/MemberWriter.cpp
+
+    # 基础校验和会话标识
+    src/core/Validation.h
+    src/core/SessionId.h
+)
+
+add_library(BIMBase.Revit.Native SHARED include/bimbase_revit.h ${native_sources})
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}/src" PREFIX "Source Files" FILES ${native_sources})
 
 # 原生头目录
 set(kit_include "${BIMBASE_SDK_ROOT}/Depend/include/BIMBase")
@@ -39,6 +59,7 @@ target_compile_options(BIMBase.Revit.Native PRIVATE
     /wd4091)
 # 头文件搜索目录
 target_include_directories(BIMBase.Revit.Native PUBLIC include PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/src"
     "${BIMBASE_SDK_ROOT}/PublicAPI"
     "${kit_include}" "${kit_include}/P3DCore" "${kit_include}/Share"
     "${kit_include}/Share/TgGe" "${kit_include}/Share/boost" "${BIMBASE_SDK_ROOT}/Depend/include")

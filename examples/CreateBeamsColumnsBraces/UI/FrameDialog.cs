@@ -4,7 +4,8 @@ using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
 
-using BIMBase.Revit.Interop;
+using BIMBase.Structure.DB;
+using BIMBase.Structure.DB.Structure;
 using static BIMBase.Revit.Examples.CreateBeamsColumnsBraces;
 
 namespace BIMBase.Revit.Examples
@@ -107,14 +108,14 @@ namespace BIMBase.Revit.Examples
             return input;
         }
 
-        private static ComboBox SectionChoices(IReadOnlyList<SymbolInfo> sections, SymbolInfo selected)
+        private static ComboBox SectionChoices(IReadOnlyList<FamilySymbol> sections, FamilySymbol selected)
         {
             var box = Choices(sections);
             box.DropDownWidth = 330;
             box.FormattingEnabled = true;
             box.Format += (_, e) =>
             {
-                if (e.ListItem is SymbolInfo type)
+                if (e.ListItem is FamilySymbol type)
                     e.Value = type.IsPending ? "矩形 " + type.Name : type.FamilyName + " · " + type.Name;
             };
             box.SelectedItem = selected;
@@ -144,13 +145,13 @@ namespace BIMBase.Revit.Examples
                 options.YCount = (int)columnsY.Value;
                 options.Floors = (int)floors.Value;
                 options.SpacingFeet = (double)spacing.Value / MmPerFoot;
-                options.Column = (SymbolInfo)columnSection.SelectedItem;
-                options.Beam = (SymbolInfo)beamSection.SelectedItem;
+                options.Column = (FamilySymbol)columnSection.SelectedItem;
+                options.Beam = (FamilySymbol)beamSection.SelectedItem;
                 options.ColumnMaterial = (StructuralMaterial)columnMaterial.SelectedIndex;
                 options.BeamMaterial = (StructuralMaterial)beamMaterial.SelectedIndex;
                 if (options.IncludeBraces)
                 {
-                    options.Brace = (SymbolInfo)braceSection.SelectedItem;
+                    options.Brace = (FamilySymbol)braceSection.SelectedItem;
                     options.BraceMaterial = (StructuralMaterial)braceMaterial.SelectedIndex;
                 }
                 Plan = new FramePlan(options);

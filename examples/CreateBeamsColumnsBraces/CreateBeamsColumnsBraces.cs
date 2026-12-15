@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Windows.Forms;
-using BIMBase.Revit.Interop;
+using BIMBase.Structure.DB;
+using BIMBase.Structure.DB.Structure;
+using BIMBase.Structure.Exceptions;
 
 namespace BIMBase.Revit.Examples;
 
@@ -15,26 +17,27 @@ public static partial class CreateBeamsColumnsBraces
 
     private static void RunFrame(IWin32Window owner, bool includeBraces) => ShowResult(owner, () =>
     {
-        using var tx = StructuralTransaction.Start(includeBraces ? "生成梁柱支撑框架" : "生成梁柱框架");
-        var options = new FrameOptions(tx, preferRectangles: true) { IncludeBraces = includeBraces };
-        int previous = tx.GetGeneratedFrameCount();
+        using var tx = Transaction.Start(includeBraces ? "生成梁柱支撑框架" : "生成梁柱框架");
+        var doc = tx.Document;
+        var options = new FrameOptions(doc, preferRectangles: true) { IncludeBraces = includeBraces };
+        int previous = doc.GetGeneratedFrameCount();
         using var dialog = new FrameDialog(options, previous);
         if (dialog.ShowDialog(owner) != DialogResult.OK)
             return null;
 
         // 首次生成也启用标记，供下次命令识别。重建确认由窗体完成。
-        tx.PrepareFrameReplacement(previous);
+        doc.PrepareFrameReplacement(previous);
         CommitFrame(tx, options, dialog.Plan);
         return (previous == 0 ? "已生成" : "已重建") + $"框架，{dialog.Plan.Counts}。";
     });
 
     public static void ManageBraces(IWin32Window owner = null) => ShowResult(owner, () =>
     {
-        using var tx = StructuralTransaction.Start("批量管理支撑");
-        using var dialog = new BraceDialog(tx);
+        using var tx = Transaction.Start("批量管理支撑");
+        using var dialog = new BraceDialog(tx.Document);
         if (dialog.ShowDialog(owner) != DialogResult.OK)
             return null;
-        tx.StageBraces(dialog.Result);
+        tx.Document.StageBraces(dialog.Result);
         tx.Commit();
         return $"已{dialog.Verb} {dialog.Result.Count} 根支撑。";
     });
@@ -68,15 +71,16 @@ public static partial class CreateBeamsColumnsBraces
     {
         if (configure == null)
             throw new ArgumentNullException(nameof(configure));
-        using var tx = StructuralTransaction.Start("CreateBeamsColumnsBraces");
-        var options = new FrameOptions(tx);
+        using var tx = Transaction.Start("CreateBeamsColumnsBraces");
+        var options = new FrameOptions(tx.Document);
         if (!configure(options))
             return Array.Empty<BusinessKey>();
         return CommitFrame(tx, options, new FramePlan(options));
     }
 
-    private static BusinessKey[] CommitFrame(StructuralTransaction tx, FrameOptions options, FramePlan plan)
+    private static BusinessKey[] CommitFrame(Transaction tx, FrameOptions options, FramePlan plan)
     {
+        var doc = tx.Document;
         var ids = new List<long>(plan.Members.Count);
         foreach (var member in plan.Members)
         {
@@ -86,21 +90,23 @@ public static partial class CreateBeamsColumnsBraces
             {
                 case StructuralKind.Column:
                     var point = new Point3(member.Start.X, member.Start.Y, 0);
-                    id = tx.NewColumn(point, options.Column.Id, storey.Top.Id);
-                    tx.SetLevel(id, StructuralParameter.BaseLevel, storey.Base.Id);
-                    tx.SetLevel(id, StructuralParameter.TopLevel, storey.Top.Id);
-                    tx.SetOffset(id, StructuralParameter.TopOffset, 0);
-                    tx.SetOffset(id, StructuralParameter.BaseOffset, 0);
-                    tx.SetMaterial(id, options.ColumnMaterial);
+                    id = doc.Create.NewColumn(point, options.Column.Id, storey.Top.Id);
+                    doc.SetLevel(id, StructuralParameter.BaseLevel, storey.Base.Id);
+                    doc.SetLevel(id, StructuralParameter.TopLevel, storey.Top.Id);
+                    doc.SetOffset(id, StructuralParameter.TopOffset, 0);
+                    doc.SetOffset(id, StructuralParameter.BaseOffset, 0);
+                    doc.SetMaterial(id, options.ColumnMaterial);
                     break;
                 case StructuralKind.Beam:
-                    id = tx.NewFraming(member.Start, member.End, options.Beam.Id, storey.Top.Id, member.Kind);
-                    tx.SetMaterial(id, options.BeamMaterial);
+                    id = doc.Create.NewFamilyInstance(Line.CreateBound(member.Start, member.End),
+                        options.Beam, storey.Top, StructuralType.Beam).Id;
+                    doc.SetMaterial(id, options.BeamMaterial);
                     break;
                 case StructuralKind.Brace:
-                    id = tx.NewFraming(member.Start, member.End, options.Brace.Id, storey.Base.Id, member.Kind);
-                    tx.SetLevel(id, StructuralParameter.ReferenceLevel, storey.Top.Id);
-                    tx.SetMaterial(id, options.BraceMaterial);
+                    id = doc.Create.NewFamilyInstance(Line.CreateBound(member.Start, member.End),
+                        options.Brace, storey.Base, StructuralType.Brace).Id;
+                    doc.SetLevel(id, StructuralParameter.ReferenceLevel, storey.Top.Id);
+                    doc.SetMaterial(id, options.BraceMaterial);
                     break;
                 default:
                     throw new InvalidOperationException("未知的框架构件类别。");
@@ -111,7 +117,7 @@ public static partial class CreateBeamsColumnsBraces
         tx.Commit();
         try
         {
-            return ids.Select(tx.GetInstanceKey).ToArray();
+            return ids.Select(doc.GetInstanceKey).ToArray();
         }
         catch (Exception ex)
         {

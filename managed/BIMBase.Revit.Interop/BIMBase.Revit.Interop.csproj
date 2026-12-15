@@ -2,6 +2,7 @@
   <PropertyGroup>
     <InteropTargetFramework Condition="'$(InteropTargetFramework)' == ''">net48</InteropTargetFramework>
     <TargetFramework>$(InteropTargetFramework)</TargetFramework>
+    <RootNamespace>BIMBase.Structure</RootNamespace>
     <PlatformTarget>x64</PlatformTarget>
     <LangVersion>12.0</LangVersion>
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>

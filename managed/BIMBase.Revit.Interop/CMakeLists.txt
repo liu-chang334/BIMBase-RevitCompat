@@ -12,7 +12,40 @@ if(NOT INTEROP_TARGET_FRAMEWORK STREQUAL "net48" AND NOT INTEROP_TARGET_FRAMEWOR
 endif()
 message(STATUS "BIMBase.Revit.Interop: ${INTEROP_TARGET_FRAMEWORK} (x64)")
 
+set(interop_sources
+    IsExternalInit.cs
+    LibraryImportAttribute.net48.cs
+    Creation/Document.cs
+    DB/Arc.cs
+    DB/BusinessKey.cs
+    DB/Curve.cs
+    DB/Document.Braces.cs
+    DB/Document.Frame.cs
+    DB/Document.Parameters.cs
+    DB/Document.cs
+    DB/FamilyInstance.cs
+    DB/FamilySymbol.cs
+    DB/Level.cs
+    DB/LevelInfo.cs
+    DB/Line.cs
+    DB/Point3.cs
+    DB/StoreyInfo.cs
+    DB/Structure/BraceAction.cs
+    DB/Structure/BraceOptions.cs
+    DB/Structure/BracePreview.cs
+    DB/Structure/StructuralCategory.cs
+    DB/Structure/StructuralKind.cs
+    DB/Structure/StructuralMaterial.cs
+    DB/Structure/StructuralParameter.cs
+    DB/Structure/StructuralType.cs
+    DB/Transaction.cs
+    Exceptions/InteropException.cs
+    Interop/NativeMethods.Braces.cs
+    Interop/NativeMethods.Creation.cs
+    Interop/NativeMethods.Document.cs
+    Interop/NativeMethods.cs)
+
+source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${interop_sources})
 bimbase_add_managed_library(BIMBase.Revit.Interop
     DEPENDS BIMBase.Revit.Native
-    SOURCES NativeMethods.cs StructuralTransaction.cs IsExternalInit.cs LibraryImportAttribute.net48.cs
-            Structure/StructuralTypes.cs Structure/FrameOperations.cs Structure/BraceBatch.cs)
+    SOURCES ${interop_sources})

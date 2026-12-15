@@ -8,7 +8,7 @@
 
 [CreateBeamsColumnsBraces](docs/CreateBeamsColumnsBraces.md) 在 .NET Framework 4.8 下包含 [BIMBase 入口](examples/CreateBeamsColumnsBraces/Host/FrameApplication.cs)、[三个命令](examples/CreateBeamsColumnsBraces/Host/Commands.cs)、[框架参数与预览](examples/CreateBeamsColumnsBraces/UI/FrameDialog.cs)和[支撑管理](examples/CreateBeamsColumnsBraces/UI/BraceDialog.cs)。
 
-1. 关闭 BIMBase，按[手动构建](#手动构建)生成 Release 版。**当前 C ABI 为 v2，旧版 Native 与新版 Interop 不能混用。**
+1. 关闭 BIMBase，按[手动构建](#手动构建)生成 Release 版。**当前 C ABI 为 v3，新版 Interop 需要配套的 Native 才能调用曲线放置接口。**
 2. [部署两个底层 DLL](#部署底层-dll)，再[生成插件配置](#生成并同步插件配置)。已有配置启用且 `EntryAssembly` 已指向 `build\bin\Release\CreateBeamsColumnsBraces.dll` 时，可沿用原配置。
 3. 重启 BIMBase，打开可编辑的结构工程，在「快速框架模型 · BIMBase → 框架生成」使用下列命令。
 
@@ -24,10 +24,10 @@
 
 | 层 | 入口 | 职责 |
 | --- | --- | --- |
-| C# 互操作层 | [StructuralTransaction.cs](managed/BIMBase.Revit.Interop/StructuralTransaction.cs) · [NativeMethods.cs](managed/BIMBase.Revit.Interop/NativeMethods.cs) | 提供[楼层、截面、材料、框架重建和支撑批量操作](managed/BIMBase.Revit.Interop/Structure/)以及事务接口，使用 `LibraryImport` 声明原生入口 |
-| C++ 封装层 | [C ABI](native/include/bimbase_revit.h) · [导出及错误处理](native/src/Bridge.cpp) · [KIT 建模](native/src/Structure.cpp) | [按结构专业分模块](native/src/structure/)查询并修改当前工程的柱、梁和支撑，整批写入一个可撤销事务组 |
+| C# 互操作层 | [DB.Transaction](managed/BIMBase.Revit.Interop/DB/Transaction.cs) · [DB.Document](managed/BIMBase.Revit.Interop/DB/Document.cs) · [Creation.Document](managed/BIMBase.Revit.Interop/Creation/Document.cs) | `BIMBase.Structure` 下的类型按 SDK 命名空间拆分。[Interop](managed/BIMBase.Revit.Interop/Interop/) 目录集中维护原生入口声明。 |
+| C++ 封装层 | [C ABI](native/include/bimbase_revit.h) · [导出入口](native/src/abi/) · [建模事务](native/src/application/) · [建模规则](native/src/model/) · [KIT 适配](native/src/kit/) | 按事务暂存柱、梁和支撑，提交时复核工程并在同一撤销组内写入。详见[原生层分工](references/04Revit与BIMBase结构建模对比及封装设计记录.md#22-原生封装层文件职责)。 |
 
-更多说明见[研发工作流](01研发工作流.md)和[建模接口映射](docs/CreateBeamsColumnsBraces.md#interop-与-native-接口)。
+开发入口为 [SKILL.md](SKILL.md)。按需查阅 [02 原生头解析](references/02结构模块原生头解析.md)、[03 接口封装清单](references/03BIMBase结构模块-Revit2027接口封装清单.md) 和 [04 设计记录与文件路由](references/04Revit与BIMBase结构建模对比及封装设计记录.md#2-架构与文件路由)。梁柱支撑示例见[建模接口映射](docs/CreateBeamsColumnsBraces.md#interop-与-native-接口)。
 
 ### LibraryImport 与 .NET Framework 4.8
 

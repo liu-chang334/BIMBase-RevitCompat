@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
-using BIMBase.Revit.Interop;
+using BIMBase.Structure.DB;
+using BIMBase.Structure.DB.Structure;
 using static BIMBase.Revit.Examples.CreateBeamsColumnsBraces;
 
 namespace BIMBase.Revit.Examples;

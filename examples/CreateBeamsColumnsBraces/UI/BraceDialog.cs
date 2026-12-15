@@ -2,14 +2,15 @@ using System;
 using System.Drawing;
 using System.Windows.Forms;
 
-using BIMBase.Revit.Interop;
+using BIMBase.Structure.DB;
+using BIMBase.Structure.DB.Structure;
 using static BIMBase.Revit.Examples.CreateBeamsColumnsBraces;
 
 namespace BIMBase.Revit.Examples
 {
     internal sealed class BraceDialog : Form
     {
-        private readonly StructuralTransaction model;
+        private readonly Document model;
         private readonly ComboBox action = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private readonly ComboBox material = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList, Dock = DockStyle.Fill };
         private readonly NumericUpDown width = Field(1, int.MaxValue, 200);
@@ -27,7 +28,7 @@ namespace BIMBase.Revit.Examples
         public BracePreview Result { get; private set; }
         public string Verb { get; private set; }
 
-        public BraceDialog(StructuralTransaction model)
+        public BraceDialog(Document model)
         {
             this.model = model;
             Text = "批量管理支撑";

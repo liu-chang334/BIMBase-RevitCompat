@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using BIMBase.Revit.Interop;
+using BIMBase.Structure.DB;
+using BIMBase.Structure.DB.Structure;
 
 namespace BIMBase.Revit.Examples;
 
@@ -19,11 +20,11 @@ public static partial class CreateBeamsColumnsBraces
         public bool IncludeBraces { get; set; } = true;
         public int MaxFloors { get; }
         public IReadOnlyList<StoreyInfo> Storeys { get; }
-        public IReadOnlyList<SymbolInfo> ColumnTypes { get; }
-        public IReadOnlyList<SymbolInfo> FramingTypes { get; }
-        public SymbolInfo Column { get; set; }
-        public SymbolInfo Beam { get; set; }
-        public SymbolInfo Brace { get; set; }
+        public IReadOnlyList<FamilySymbol> ColumnTypes { get; }
+        public IReadOnlyList<FamilySymbol> FramingTypes { get; }
+        public FamilySymbol Column { get; set; }
+        public FamilySymbol Beam { get; set; }
+        public FamilySymbol Brace { get; set; }
         public StructuralMaterial ColumnMaterial { get; set; }
         public StructuralMaterial BeamMaterial { get; set; }
         public StructuralMaterial BraceMaterial { get; set; }
@@ -32,9 +33,9 @@ public static partial class CreateBeamsColumnsBraces
         public int BeamCount => ((XCount - 1) * YCount + XCount * (YCount - 1)) * Floors;
         public int BraceCount => IncludeBraces ? 2 * BeamCount : 0;
 
-        internal FrameOptions(StructuralTransaction tx, bool preferRectangles = false)
+        internal FrameOptions(Document doc, bool preferRectangles = false)
         {
-            Storeys = tx.Storeys;
+            Storeys = doc.Storeys;
             if (Storeys.Count == 0)
                 throw new InvalidOperationException("请先在结构专业建立至少一个有层高的模型楼层。");
             int count = 1;
@@ -43,11 +44,11 @@ public static partial class CreateBeamsColumnsBraces
             MaxFloors = count;
 
             // 矩形只声明规格。未选中或取消时，不会在工程里留下新截面。
-            var columns = tx.Symbols.Where(s => s.Category == StructuralCategory.Columns).ToList();
-            var framing = tx.Symbols.Where(s => s.Category == StructuralCategory.Framing).ToList();
-            var column = tx.RectangularSymbol(StructuralCategory.Columns, 400, 400);
-            var beam = tx.RectangularSymbol(StructuralCategory.Framing, 300, 500);
-            var brace = tx.RectangularSymbol(StructuralCategory.Framing, 200, 200);
+            var columns = doc.FamilySymbols.Where(s => s.Category == StructuralCategory.Columns).ToList();
+            var framing = doc.FamilySymbols.Where(s => s.Category == StructuralCategory.Framing).ToList();
+            var column = doc.Create.RectangularFamilySymbol(StructuralCategory.Columns, 400, 400);
+            var beam = doc.Create.RectangularFamilySymbol(StructuralCategory.Framing, 300, 500);
+            var brace = doc.Create.RectangularFamilySymbol(StructuralCategory.Framing, 200, 200);
             // 窗体沿用参考示例的矩形规格。无界面调用保留已有工程的默认截面及顺序。
             Column = preferRectangles || columns.Count == 0 ? column : columns[0];
             Beam = preferRectangles || framing.Count == 0 ? beam : framing[0];
