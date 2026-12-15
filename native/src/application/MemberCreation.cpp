@@ -5,6 +5,7 @@
 #include "application/StructuralTransaction.h"
 #include "application/FrameEditPlan.h"
 #include "core/SessionId.h"
+#include "kit/AxisGeometry.h"
 
 namespace br::application {
 
@@ -59,7 +60,7 @@ BR_Id StructuralTransaction::createFamilyInstance(const BR_Curve &curve, BR_Id f
     const double length = std::hypot(draft.end.x - draft.start.x, draft.end.y - draft.start.y, draft.end.z - draft.start.z);
     require(std::isfinite(length) && length > model::kGeometryToleranceMm, "Invalid or degenerate structural axis.");
     if (curve.kind == BR_ARC)
-        kit::fitHorizontalBeamArc(draft, model::toMillimetres(curve.point_on_arc));
+        draft.arcMidpoint = kit::horizontalArcMidpoint(draft.start, draft.end, model::toMillimetres(curve.point_on_arc));
 
     const auto index = placementLevelIndex(levelId);
     draft.assignFramingLevels(levels_, index, placement);

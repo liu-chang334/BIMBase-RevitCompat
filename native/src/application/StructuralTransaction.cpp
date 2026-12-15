@@ -4,16 +4,17 @@
  */
 #include "application/StructuralTransaction.h"
 #include "application/FrameEditPlan.h"
+#include "application/GridPlan.h"
 #include "core/SessionId.h"
 #include "kit/UndoGroup.h"
 
 namespace br::application {
 
-StructuralTransaction::StructuralTransaction(BPProjectR project, const char *description, bool includeDatums)
-    : token_(allocateSessionId()), projectHandle_(project.getProjectHandle()), name_(description), includeDatums_(includeDatums) {
+StructuralTransaction::StructuralTransaction(BPProjectR project, const char *description, int32_t abiVersion)
+    : token_(allocateSessionId()), projectHandle_(project.getProjectHandle()), name_(description), abiVersion_(abiVersion) {
     require(projectHandle_.isValidHandle(), "Invalid BIMBase project handle.");
-    levels_ = kit::readLevels(includeDatums_);
-    if (includeDatums_) {
+    levels_ = kit::readLevels(abiVersion_ >= 4);
+    if (abiVersion_ >= 4) {
         originalDatums_ = kit::readDatumSnapshot(project);
         datums_.reserve(originalDatums_.size());
         for (const auto &[key, datum] : originalDatums_)
@@ -44,12 +45,13 @@ void StructuralTransaction::rollBack() {
         throw RollbackUnconfirmed{};
     require(state_ == TransactionState::Started, "Transaction has ended.");
     members_.clear();
+    grids_.reset();
     datums_.resize(originalDatums_.size());
     state_ = TransactionState::RolledBack;
 }
 
 const model::DatumLevel &StructuralTransaction::createLevel(double elevation) {
-    require(includeDatums_, "Level creation requires ABI v4.");
+    require(abiVersion_ >= 4, "Level creation requires ABI v4.");
     require(!requireActiveProject().isReadOnly(), "The BIMBase project is read-only.");
     require(!frame_ || frame_->action != FrameEditPlan::Action::ApplyBraceBatch, "Use a separate transaction for brace management.");
     datums_.push_back(model::planDatumLevel(datums_, allocateSessionId(), elevation));
@@ -62,12 +64,12 @@ void StructuralTransaction::commit() {
     const bool batch = frame_ && frame_->action == FrameEditPlan::Action::ApplyBraceBatch;
     const bool addLevels = hasPendingLevels();
     require(!rebuild || !members_.empty(), "Cannot replace a frame with an empty plan.");
-    if (!addLevels && !batch && members_.empty()) {
+    if (!addLevels && !grids_ && !batch && members_.empty()) {
         state_ = TransactionState::Committed;
         return;
     }
     require(!project.isReadOnly(), "The BIMBase project is read-only.");
-    // 统一标高独立于物理楼层，只有构件写入才需要结构楼层表。
+    // 统一标高和轴线独立于物理楼层，只有构件写入才需要结构楼层表。
     std::vector<PBStoreyPtr> storeys;
     if (batch || !members_.empty())
         storeys = kit::verifiedStoreys(levels_);
@@ -101,6 +103,7 @@ void StructuralTransaction::commit() {
     });
 
     bool writingDatums = false;
+    bool writingGrids = false;
     auto write = [&] {
         if (addLevels || usesDatum_)
             kit::verifyDatumSnapshot(requireActiveProject(), originalDatums_);
@@ -128,11 +131,20 @@ void StructuralTransaction::commit() {
             auto &storey = *storeys.at(levels_[draft.baseLevelIndex].storeyIndex);
             member.identity = kit::insertMember(project, storey, profile, draft, rebuild);
         });
+        if (grids_)
+            grids_->identities = kit::insertGrids(requireActiveProject(), grids_->original, grids_->drafts, writingGrids);
     };
-    kit::runInUndoGroup(project, name_, write, [&] {
+    auto verifyWrite = [&] {
+        // finishTransaction 可能触发监听器，须在仍能恢复原撤销位置时验证最终数据。
+        if (grids_)
+            kit::verifyInsertedGrids(requireActiveProject(), grids_->original, grids_->drafts, grids_->identities);
+    };
+    kit::runInUndoGroup(project, name_, write, verifyWrite, [&] {
         // 撤销位置恢复不代表统一标高管理器的内存缓存已恢复。
         if (writingDatums)
             kit::verifyDatumRollback(requireActiveProject(), originalDatums_, datums_);
+        if (writingGrids)
+            kit::verifyGridSnapshot(requireActiveProject(), grids_->original);
     });
     state_ = TransactionState::Committed;
 }

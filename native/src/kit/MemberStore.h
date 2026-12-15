@@ -66,12 +66,6 @@ void removeMembers(BPProjectR project, const MemberInventory &all, const std::ve
  */
 void removeGeneratedFrame(BPProjectR project, const MemberInventory &inventory);
 
-/// @brief 将已换算为毫米的坐标传给 KIT。
-inline GePoint3d toKitPoint(BR_Point point) { return GePoint3d::create(point.x, point.y, point.z); }
-
-/// @brief 按三点拟合水平圆弧并保存规范半程点。
-void fitHorizontalBeamArc(model::MemberDraft &member, BR_Point through);
-
 /**
  * @brief 按构件类型创建原生柱、梁或支撑，写入楼层后回读校验几何、截面和材料。
  * @param[in,out] project 接收新构件的工程。

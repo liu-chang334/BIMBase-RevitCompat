@@ -9,6 +9,9 @@
   - [2.4. Autodesk.Revit.DB.Curve.GetEndPoint](#24-autodeskrevitdbcurvegetendpoint)
 - [3. 事务方法](#3-事务方法)
 - [4. 标高创建](#4-标高创建)
+- [5. 轴网相关](#5-轴网相关)
+  - [5.1. Autodesk.Revit.DB.Grid.Create（直线）](#51-autodeskrevitdbgridcreate直线)
+  - [5.2. Autodesk.Revit.DB.Grid.Create（圆弧）](#52-autodeskrevitdbgridcreate圆弧)
 
 按 Revit 2027.3 的声明类型和重载登记本仓库已有的 C# 公开方法。签名以 Revit 为准，写全返回类型、声明类型、方法名、形参类型和名称。点击对应的 BIMBase 入口可查看实际声明。
 
@@ -109,3 +112,33 @@ public static Autodesk.Revit.DB.Level Autodesk.Revit.DB.Level.Create(
 **已实现** · [BIMBase.Structure.DB.Level.Create](../managed/BIMBase.Revit.Interop/DB/Level.cs#L21)
 
 按英尺绝对高程暂存统一标高，提交时创建 `BPLevelData`。同一事务内使用返回值，重新打开事务可从 `Document.Levels` 读取。与已有或暂存统一标高间距须大于 0.03 mm。独立标高不改变楼层表，结构构件只能引用与结构边界唯一匹配的标高。见 [04 §2.2.1](04Revit与BIMBase结构建模对比及封装设计记录.md#221-levelcreate-与统一标高)。
+
+## 5. 轴网相关
+
+### 5.1. Autodesk.Revit.DB.Grid.Create（直线）
+
+```text
+public static Autodesk.Revit.DB.Grid Autodesk.Revit.DB.Grid.Create(
+    Autodesk.Revit.DB.Document document,
+    Autodesk.Revit.DB.Line line
+)
+```
+
+**已实现** · [BIMBase.Structure.DB.Grid.Create(Document, Line)](../managed/BIMBase.Revit.Interop/DB/Grid.cs#L22)
+
+按英尺绝对坐标暂存一条有向水平直线。提交时写入工程默认轴网模型，每次调用产生一根独立轴线。
+
+### 5.2. Autodesk.Revit.DB.Grid.Create（圆弧）
+
+```text
+public static Autodesk.Revit.DB.Grid Autodesk.Revit.DB.Grid.Create(
+    Autodesk.Revit.DB.Document document,
+    Autodesk.Revit.DB.Arc arc
+)
+```
+
+**已实现** · [BIMBase.Structure.DB.Grid.Create(Document, Arc)](../managed/BIMBase.Revit.Interop/DB/Grid.cs#L33)
+
+支持三点确定的水平有界圆弧。按弧段方向计算半程点，回读时检查两端和半程点。
+
+两个重载返回的轴线都支持 [Element.Name](../managed/BIMBase.Revit.Interop/DB/Grid.cs#L42)、[Grid.Curve](../managed/BIMBase.Revit.Interop/DB/Grid.cs#L62) 和 [Grid.IsCurved](../managed/BIMBase.Revit.Interop/DB/Grid.cs#L78)。仅在提交前可设置主轴号，提交后可读至会话释放。详见 [04 §2.4.1](04Revit与BIMBase结构建模对比及封装设计记录.md#241-gridcreate-与单根轴线)。

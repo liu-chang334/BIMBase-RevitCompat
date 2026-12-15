@@ -37,20 +37,9 @@ public sealed class Document
             if (structuralType is not (StructuralType.Beam or StructuralType.Brace))
                 throw new ArgumentOutOfRangeException(nameof(structuralType), "曲线放置只支持梁和支撑。");
 
-            // 端点使用原始英尺坐标，圆弧另传弧上点，由原生层统一换算并拟合。
-            var axis = new NativeMethods.CurveData { Start = curve.Start, End = curve.End };
-            switch (curve)
-            {
-                case Line:
-                    axis.Kind = NativeMethods.CurveKind.Line;
-                    break;
-                case Arc arc when structuralType == StructuralType.Beam:
-                    axis.Kind = NativeMethods.CurveKind.Arc;
-                    axis.PointOnArc = arc.PointOnArc;
-                    break;
-                default:
-                    throw new NotSupportedException("梁支持直线和水平圆弧，支撑仅支持直线。");
-            }
+            if (structuralType == StructuralType.Brace && curve is not Line)
+                throw new NotSupportedException("梁支持直线和水平圆弧，支撑仅支持直线。");
+            var axis = new NativeMethods.CurveData(curve);
             return NativeMethods.NewFamilyInstance(session, ref axis, symbol.Id, level.Id, structuralType, out instance);
         });
         return new FamilyInstance(instance, curve, symbol, level, structuralType);

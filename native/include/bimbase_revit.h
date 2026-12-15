@@ -27,8 +27,8 @@ extern "C" {
 #define BR_NOEXCEPT
 #endif
 
-/// @brief v4 新增标高创建，保留 v2、v3 的入口和结构布局。
-enum { BR_ABI_VERSION = 4 };
+/// @brief v5 新增单根轴线的创建、改名和读取，保留 v2～v4 的入口和结构布局。
+enum { BR_ABI_VERSION = 5 };
 
 /// @brief 除 br_last_error() 外，所有导出函数均返回以下状态码。
 enum {
@@ -66,7 +66,7 @@ enum { BR_ADD_BRACES = 0, BR_EDIT_BRACES, BR_DELETE_BRACES, BR_KEEP_PERIMETER };
 #define BR_REFERENCE_LEVEL (-1001383LL)
 
 typedef uint64_t BR_Session;  ///< br_begin() 分配的会话句柄，br_close() 后失效。
-typedef int64_t BR_Id;  ///< 当前会话内的标高、族、类型、实例或预览 ID。
+typedef int64_t BR_Id;  ///< 当前会话内的标高、轴线、族、类型、实例或预览 ID。
 
 #pragma pack(push, 8)
 
@@ -161,6 +161,34 @@ BR_API int32_t br_level(BR_Session session, int32_t index, BR_Level *level) BR_N
  * @note 不创建物理楼层或平面视图。br_level() 仍读取初始快照。
  */
 BR_API int32_t br_create_level(BR_Session session, double elevation, BR_Level *level) BR_NOEXCEPT;
+
+/**
+ * @brief 暂存一条水平直线或圆弧轴线，并分配未占用的轴号。
+ * @param[in] session 当前可写的 v5 会话。
+ * @param[in] curve 有界基线，工程绝对坐标，单位为英尺。圆弧的内点用于确定弧段。
+ * @param[out] grid 本会话内的轴线 ID，可用于改名和读取，不是工程业务键。
+ * @return 成功返回 BR_OK，曲线、工程或事务无效时返回会话错误码。
+ */
+BR_API int32_t br_create_grid(BR_Session session, const BR_Curve *curve, BR_Id *grid) BR_NOEXCEPT;
+
+/**
+ * @brief 修改本次事务新建轴线的主轴号，提交时随轴线一起写入。
+ * @param[in] session 当前可写会话。
+ * @param[in] grid br_create_grid() 返回的会话 ID。
+ * @param[in] name 调用期间有效、以空字符结尾的 UTF-16 轴号。禁止空白名称和重复轴号。
+ * @return 成功返回 BR_OK，名称冲突、轴线或事务无效时返回会话错误码。
+ */
+BR_API int32_t br_set_grid_name(BR_Session session, BR_Id grid, const wchar_t *name) BR_NOEXCEPT;
+
+/**
+ * @brief 提交前读取草稿，提交后按业务键及 GUID 重新读取工程轴线。
+ * @param[in] session 创建轴线的会话，须尚未关闭或回滚。
+ * @param[in] grid br_create_grid() 返回的会话 ID。
+ * @param[out] curve 以英尺表示的有向水平基线，kind 区分直线与圆弧。
+ * @param[out] name 会话持有的 UTF-16 主轴号，须在下次桥接调用前复制，调用方不得释放。
+ * @return 成功返回 BR_OK，读取失败返回 BR_FAILED，不改变已提交状态。
+ */
+BR_API int32_t br_grid(BR_Session session, BR_Id grid, BR_Curve *curve, const wchar_t **name) BR_NOEXCEPT;
 
 /**
  * @brief 按目录下标读取族类型及其对应的 BIMBase 截面业务键。
@@ -287,7 +315,7 @@ BR_API int32_t br_set_level(BR_Session session, BR_Id instance, int64_t paramete
 BR_API int32_t br_set_offset(BR_Session session, BR_Id instance, int64_t parameter, double feet) BR_NOEXCEPT;
 
 /**
- * @brief 校验并提交暂存的标高、构件、框架替换或支撑批次，非空写入合并为一个撤销组。
+ * @brief 校验并提交暂存的标高、轴线、构件、框架替换或支撑批次，非空写入合并为一个撤销组。
  * @param[in] session 要提交的会话。调用方完成业务键查询后仍须调用 br_close()。
  * @retval BR_OK 提交成功，普通空事务也可成功。
  * @retval BR_FAILED 会话无效、校验失败、此前写入请求已失败或本次写入失败。

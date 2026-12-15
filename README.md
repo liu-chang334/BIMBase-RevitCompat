@@ -16,7 +16,7 @@
 
 [CreateBeamsColumnsBraces](docs/CreateBeamsColumnsBraces.md) 在 .NET Framework 4.8 下包含 [BIMBase 入口](examples/CreateBeamsColumnsBraces/Host/FrameApplication.cs)、[三个命令](examples/CreateBeamsColumnsBraces/Host/Commands.cs)、[框架参数与预览](examples/CreateBeamsColumnsBraces/UI/FrameDialog.cs)和[支撑管理](examples/CreateBeamsColumnsBraces/UI/BraceDialog.cs)。
 
-1. 关闭 BIMBase，按[手动构建](#手动构建)生成 Release 版。**当前 C ABI 为 v4，新增 `Level.Create`。新版 Interop 需要配套的 Native，宿主需提供 `BPLevelDataModule.dll`。**
+1. 关闭 BIMBase，按[手动构建](#手动构建)生成 Release 版。**当前 C ABI 为 v5，新增 `Grid.Create` 和轴线属性读写。新版 Interop 需要配套的 Native，宿主需提供 `BPLevelDataModule.dll` 和 `PBCommonAxisManager.dll`。**
 2. [部署两个底层 DLL](#部署底层-dll)，再[生成插件配置](#生成并同步插件配置)。已有配置启用且 `EntryAssembly` 已指向 `build\bin\Release\CreateBeamsColumnsBraces.dll` 时，可沿用原配置。
 3. 重启 BIMBase，打开可编辑的结构工程，在「快速框架模型 · BIMBase → 框架生成」使用下列命令。
 

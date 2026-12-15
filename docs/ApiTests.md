@@ -13,7 +13,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Install-
 [安装脚本](../scripts/Install-ApiTestHost.ps1) 会完成以下操作。
 
 1. 配置 CMake，构建 Release x64 的 Native、Interop、ApiTests 和 ApiTestHost。默认从仓库所在盘的 `Kit` 和 `Program Files (x86)\BIMBase KIT 2027` 查找 SDK 与软件。可用 `-SdkRoot` 和 `-InstallDir` 覆盖。
-2. [备份并部署](../scripts/Deploy-BIMBase.ps1) 两个底层 DLL 到安装目录的 `PLATFORM`。当前 `Level.Create` 需要配套的 ABI v4 和宿主的 `BPLevelDataModule.dll`。
+2. [备份并部署](../scripts/Deploy-BIMBase.ps1) 两个底层 DLL 到安装目录的 `PLATFORM`。当前 Interop 需要配套的 ABI v5，宿主需提供 `BPLevelDataModule.dll` 和 `PBCommonAxisManager.dll`。
 3. [同步](../scripts/New-BIMBasePlugin.ps1) `tests\ApiTestHost\ApiTestHost.plugin` 到 `%ProgramData%\PKPM\BIMBase\Plugins\Pro\V1.6\c#plugin`。注册入口是 `build\bin\Release\ApiTestHost.dll` 的绝对路径，`ApiTests.dll` 放在它旁边。重复安装沿用插件 ID，内容相同的文件会跳过。
 
 安装目录和注册目录需要写入权限。修改 Native、Interop、ApiTestHost 或移动仓库后，关闭 BIMBase 并重新运行安装脚本。如果使用自定义 `-BuildDir`，两份脚本请指向同一个构建目录。
@@ -24,6 +24,21 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Install-
 2. 核对当前工程，选中 [DB.Level.Create](../tests/ApiTests/DB/Level/Create.cs)，点击「运行选中用例」。管理器显示用例输出、耗时、`[PASS]` 或 `[FAIL]`。退出管理器后可在 BIMBase 中检查结果。
 3. 用例从 3600 mm 开始，以 3600 mm 为步长避开已有高程，将目标值换算成英尺后调用 `Level.Create`。提交后另开事务，核对新标高、原有高程和结构楼层的层号、边界与层高。
 4. **每次成功都保留一个统一标高**，可按日志中的高程核对统一标高数据。不会新增结构楼层或绘制标高符号。独立核对撤销时，在 BIMBase 中撤销本次创建并检查该高程消失。若提示已提交但回读失败、回滚未确认，先核查工程再决定是否重跑。
+
+## 验证轴线与轴网
+
+在已有默认轴网模型的可编辑工程副本中打开 `BRT`，筛选 `DB.Grid`。首次从旧版升级时需配套更新 Native 与 Interop 到 ABI v5。用例见 [创建和回读](../tests/ApiTests/DB/Grid/Create.cs) 与 [校验和回滚](../tests/ApiTests/DB/Grid/Validation.cs)。
+
+| 用例 ID | 核对内容 | 成功后保留 |
+| --- | --- | --- |
+| `DB.Grid.Create.Line` | 非零高程斜向直线、端点顺序和中文轴号 | 1 根直线 |
+| `DB.Grid.Create.Arc` | 半径 5000 mm 的上半圆，输入非中点，核对弧长中点和弧向 | 1 根圆弧 |
+| `DB.Grid.Create.Orthogonal` | 两个方向各 3 根，间距 6000 mm，两端外伸 2000 mm，每组首根改名后自动续号 | 6 根直线 |
+| `DB.Grid.Name` | 旧号复用、进位、重复轴号和无效 UTF-16 输入 | 无 |
+| `DB.Grid.InvalidInput` | 空参数、非水平曲线、过短直线、共线圆弧和失败后的提交保护 | 无 |
+| `DB.Grid.RollBack` | 同批直线和 270° 优弧、回滚与释放后对象失效、轴号释放 | 无 |
+
+三个写入用例都在原事务内检查暂存与提交后的 `Name`、`Curve` 和 `IsCurved`，随后另开事务验证首根轴号已占用，并回滚该检查。可按日志中的轴号和毫米坐标核对图形，手动撤销一次应移除本次新增的全部轴线。**同一用例的基线位置固定，重跑前建议先撤销上一次的结果，避免图形重叠。**
 
 ## 日常编写与重跑
 

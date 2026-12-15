@@ -3,6 +3,7 @@
  * @brief 写入构件，关联截面和材料，回读几何、关系和重建标记。
  */
 #include "kit/MemberStore.h"
+#include "kit/AxisGeometry.h"
 #include "core/Validation.h"
 
 namespace br::kit {

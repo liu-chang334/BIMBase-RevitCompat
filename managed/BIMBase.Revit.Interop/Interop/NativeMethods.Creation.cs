@@ -1,3 +1,4 @@
+using System;
 using System.Runtime.InteropServices;
 using BIMBase.Structure.DB;
 using BIMBase.Structure.DB.Structure;
@@ -26,6 +27,26 @@ internal static partial class NativeMethods
 
         /// <summary><c>Start</c> 为起点，<c>End</c> 为终点，<c>PointOnArc</c> 为弧上内点，直线忽略该点。</summary>
         internal Point3 Start, End, PointOnArc;
+
+        /// <summary>构件定位和轴网创建共用的有向曲线表示，保留原始英尺坐标和弧上点。</summary>
+        internal CurveData(Curve curve)
+        {
+            Start = curve.Start;
+            End = curve.End;
+            switch (curve)
+            {
+                case Line:
+                    Kind = CurveKind.Line;
+                    PointOnArc = default;
+                    break;
+                case Arc arc:
+                    Kind = CurveKind.Arc;
+                    PointOnArc = arc.PointOnArc;
+                    break;
+                default:
+                    throw new NotSupportedException("定位曲线只支持直线和圆弧。");
+            }
+        }
     }
 
     /// <summary>按类别和尺寸取得或登记临时矩形类型。</summary>

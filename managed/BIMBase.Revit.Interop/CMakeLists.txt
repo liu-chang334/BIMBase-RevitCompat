@@ -19,12 +19,15 @@ set(interop_sources
     DB/Arc.cs
     DB/BusinessKey.cs
     DB/Curve.cs
+    DB/DatumPlane.cs
     DB/Document.Braces.cs
     DB/Document.Frame.cs
     DB/Document.Parameters.cs
     DB/Document.cs
+    DB/Element.cs
     DB/FamilyInstance.cs
     DB/FamilySymbol.cs
+    DB/Grid.cs
     DB/Level.cs
     DB/LevelInfo.cs
     DB/Line.cs
@@ -43,6 +46,7 @@ set(interop_sources
     Interop/NativeMethods.Braces.cs
     Interop/NativeMethods.Creation.cs
     Interop/NativeMethods.Document.cs
+    Interop/NativeMethods.Grid.cs
     Interop/NativeMethods.cs)
 
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${interop_sources})

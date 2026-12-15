@@ -7,6 +7,7 @@
 #ifndef _M_X64
 #error The BIMBase native bridge requires x64.
 #endif
+static_assert(sizeof(BR_Session) == 8 && sizeof(BR_Id) == 8 && sizeof(wchar_t) == 2);
 static_assert(sizeof(BR_Point) == 24 && sizeof(BR_Key) == 16);
 static_assert(sizeof(BR_Curve) == 80 && offsetof(BR_Curve, start) == 8 && offsetof(BR_Curve, end) == 32 &&
               offsetof(BR_Curve, point_on_arc) == 56);
@@ -43,11 +44,11 @@ const char *br_last_error() noexcept { return diagnostic; }
 
 int32_t br_begin(int32_t abi, const char *name, BR_Session *handle, int32_t *levels, int32_t *familySymbolCount) noexcept {
     return invokeApi([&] {
-        // v3 增加曲线放置，v4 增加标高创建，旧入口和布局均保留。
-        require(abi == BR_ABI_VERSION || abi == 3 || abi == 2, "Incompatible BIMBase.Revit.Native ABI.");
+        // v3 增加曲线放置，v4 增加标高，v5 增加轴线。保留旧版目录语义。
+        require(abi >= 2 && abi <= BR_ABI_VERSION, "Incompatible BIMBase.Revit.Native ABI.");
         require(name && *name && handle && levels && familySymbolCount, "Missing transaction name or output.");
         require(!activeSession, "Close the previous transaction before starting another.");
-        auto tx = std::make_unique<StructuralTransaction>(br::kit::requireEditableProject(), name, abi >= 4);
+        auto tx = std::make_unique<StructuralTransaction>(br::kit::requireEditableProject(), name, abi);
         require(tx->initialLevelCount() <= INT32_MAX && tx->familySymbols().size() <= INT32_MAX,
                 "Catalog exceeds the ABI size limit.");
         *levels = static_cast<int32_t>(tx->initialLevelCount());

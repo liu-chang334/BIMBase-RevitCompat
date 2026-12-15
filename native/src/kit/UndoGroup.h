@@ -8,9 +8,9 @@
 
 namespace br::kit {
 
-/// @brief 在原工程写入并合并撤销。失败时同时核对撤销位置和调用方管理的业务缓存。
-template <class Write, class VerifyRollback>
-void runInUndoGroup(BPProjectR project, const std::string &name, Write write, VerifyRollback verifyRollback) {
+/// @brief 在原工程写入并合并撤销。事务通知后的回读失败也恢复撤销位置并核对业务数据。
+template <class Write, class VerifyWrite, class VerifyRollback>
+void runInUndoGroup(BPProjectR project, const std::string &name, Write write, VerifyWrite verifyWrite, VerifyRollback verifyRollback) {
     const auto handle = project.getProjectHandle();
     auto *manager = BPApplication::getInstance().getTransactionManager();
     require(manager && manager->isActive() && manager->isTransactionEnable(project), "Project undo is disabled.");
@@ -64,6 +64,8 @@ void runInUndoGroup(BPProjectR project, const std::string &name, Write write, Ve
         manager->setTransactionDescription(name.c_str());
         write();
         finish();
+        requireActiveProject(handle);
+        verifyWrite();
         requireActiveProject(handle);
     } catch (CException *error) {
         if (error)

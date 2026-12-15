@@ -157,7 +157,7 @@ if (preview.Count > 0 && Confirm(preview.Count))
 | 上层需要的操作 | 本次实现 | 映射与限制 |
 | --- | --- | --- |
 | `Transaction.Start`、活动文档 | `Transaction.Start(name)` → `br_begin` | 取得活动工程的 `BPProjectHandle` 和目录快照。一个命令独占一个会话，须在 BIMBase 主线程调用和释放。 |
-| 枚举 `Level` | `doc.Levels` → `br_level` | v4 含工程统一标高和结构楼层边界。窗体使用 `doc.Storeys` 中从最低层起的连续模型楼层，排除夹层。全楼视图使用组装后的结构楼层表。楼层间有间隙时单独保留前一层的层顶。 |
+| 枚举 `Level` | `doc.Levels` → `br_level` | v4 起含工程统一标高和结构楼层边界。窗体使用 `doc.Storeys` 中从最低层起的连续模型楼层，排除夹层。全楼视图使用组装后的结构楼层表。楼层间有间隙时单独保留前一层的层顶。 |
 | 枚举 `Family` 和 `FamilySymbol` | `doc.FamilySymbols` → `br_symbol` | 按 `PBM_CommonData` 下的 `PBStandardSectionProfile` 业务键去重，筛选有正宽高的截面。每个截面生成柱和结构框架两个类型 ID，梁和斜撑都使用框架类型。按类别和截面类型名分配族 ID。示例直接使用选中类型的 `Id`。 |
 | 类型名称与激活 | `FamilySymbol` | `Category` 保存原生枚举，`CategoryName` 用于显示。族名来自截面类型，类型名使用截面描述和数据 ID。已有截面视为 `IsActive=true`，Interop 无需激活操作。矩形规格由 `doc.Create.RectangularFamilySymbol` 显式声明，`IsPending` 为真，`Section` 为零键。仅提交真正使用的规格时才在工程内获取或创建截面。 |
 | 点创建柱 | `doc.Create.NewColumn` → `br_new_column` | 接受样例的零 Z 布置点和顶标高，暂存 XY。用最终底、顶标高分别加偏移计算两端坐标及 `PBStructColumn` 的高度。 |
@@ -169,7 +169,7 @@ if (preview.Count > 0 && Confirm(preview.Count))
 
 ### 调用约定与失败处理
 
-- 当前 Interop 调用 `br_begin` 时请求 x64 C ABI v4，旧版 Native 会在打开会话时拒绝。新版 Native 保留 v2、v3 的入口、布局和原有楼层目录。`BR_Curve` 大小为 80 字节，类型、起点、终点和弧上点的偏移依次为 0、8、32 和 56。
+- 当前 Interop 调用 `br_begin` 时请求 x64 C ABI v5，旧版 Native 会在打开会话时拒绝。新版 Native 保留 v2～v4 的入口、布局和各自的标高目录语义。`BR_Curve` 大小为 80 字节，类型、起点、终点和弧上点的偏移依次为 0、8、32 和 56。
 - 目录下标从 0 开始。`BR_Point`、`BR_Level`、`BR_Key`、`BR_FamilySymbol`、`BR_BraceOptions`、`BR_BracePreview` 大小依次为 24、32、16、72、40、16 字节。`BR_Level` 层高偏移为 16，层号偏移为 24。`BR_FamilySymbol` 保留旧名 `BR_Symbol` 作为别名，两个字符串指针的偏移为 32 和 40，类别偏移为 48，宽和高偏移为 56 和 64。
 - C 调用返回 `BR_OK = 0`、`BR_FAILED = 1` 或 `BR_ROLLBACK_UNCONFIRMED = 2`。例外是 `br_last_error()`，它返回本线程的借用指针，须在下一次调用前复制。收到状态 2 时保留原始诊断，关闭会话，检查模型后再决定是否重试。
 - 接口侧的坐标、楼层和截面查询结果、支撑端点偏移均为英尺，带 `Mm` 或 `_mm` 的截面输入为整数毫米。KIT 内部使用毫米。坐标使用工程坐标系，不叠加楼层表的基准偏移。楼层连续性和端点回读容差为 0.01 mm。支持项目标准截面和矩形规格，不读取 RFA 或求解族参数。

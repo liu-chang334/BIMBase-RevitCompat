@@ -4,11 +4,14 @@ set(native_sources
     src/abi/CatalogConversion.h
     src/abi/TransactionApi.cpp
     src/abi/DocumentApi.cpp
+    src/abi/GridApi.cpp
     src/abi/CreationApi.cpp
     src/abi/BracesApi.cpp
 
     # 事务、构件暂存和批量操作
     src/application/FrameEditPlan.h
+    src/application/GridPlan.h
+    src/application/GridCreation.cpp
     src/application/StructuralTransaction.h
     src/application/StructuralTransaction.cpp
     src/application/MemberCreation.cpp
@@ -17,6 +20,8 @@ set(native_sources
     # 与 KIT 无关的建模规则及几何计算
     src/model/DatumLevel.h
     src/model/DatumLevel.cpp
+    src/model/GridDraft.h
+    src/model/GridDraft.cpp
     src/model/MemberDraft.h
     src/model/MemberDraft.cpp
     src/model/BraceLayout.h
@@ -31,7 +36,10 @@ set(native_sources
     src/kit/ProjectCatalog.cpp
     src/kit/MemberStore.h
     src/kit/MemberInventory.cpp
-    src/kit/BeamGeometry.cpp
+    src/kit/AxisGeometry.h
+    src/kit/AxisGeometry.cpp
+    src/kit/GridStore.h
+    src/kit/GridStore.cpp
     src/kit/MemberWriter.cpp
 
     # 基础校验和会话标识
@@ -69,7 +77,7 @@ target_include_directories(BIMBase.Revit.Native PUBLIC include PRIVATE
     "${kit_include}/Share/TgGe" "${kit_include}/Share/boost" "${BIMBASE_SDK_ROOT}/Depend/include")
 # 链接原生库
 foreach(lib IN ITEMS BPPlatform BPUIFrameWork BPDataCore BPDataExt P3DDC
-                     P3DGeomObject P3DGeomBase PBBimCoreModel Struct_Model BPLevelDataModule)
+                     P3DGeomObject P3DGeomBase PBBimCoreModel Struct_Model BPLevelDataModule PBCommonAxisManager)
     unset(kit_import)
     find_library(kit_import NAMES "${lib}" NO_CACHE REQUIRED NO_DEFAULT_PATH
         PATHS "${BIMBASE_SDK_ROOT}/Libs/Release" "${kit_lib}" "${kit_lib}/P3DCore" "${kit_lib}/Share")
