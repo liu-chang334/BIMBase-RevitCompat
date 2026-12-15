@@ -27,7 +27,9 @@
 | C# 互操作层 | [DB.Transaction](managed/BIMBase.Revit.Interop/DB/Transaction.cs) · [DB.Document](managed/BIMBase.Revit.Interop/DB/Document.cs) · [Creation.Document](managed/BIMBase.Revit.Interop/Creation/Document.cs) | `BIMBase.Structure` 下的类型按 SDK 命名空间拆分。[Interop](managed/BIMBase.Revit.Interop/Interop/) 目录集中维护原生入口声明。 |
 | C++ 封装层 | [C ABI](native/include/bimbase_revit.h) · [导出入口](native/src/abi/) · [建模事务](native/src/application/) · [建模规则](native/src/model/) · [KIT 适配](native/src/kit/) | 按事务暂存柱、梁和支撑，提交时复核工程并在同一撤销组内写入。详见[原生层分工](references/04Revit与BIMBase结构建模对比及封装设计记录.md#22-原生封装层文件职责)。 |
 
-开发入口为 [SKILL.md](SKILL.md)。按需查阅 [02 原生头解析](references/02结构模块原生头解析.md)、[03 接口封装清单](references/03BIMBase结构模块-Revit2027接口封装清单.md) 和 [04 设计记录与文件路由](references/04Revit与BIMBase结构建模对比及封装设计记录.md#2-架构与文件路由)。梁柱支撑示例见[建模接口映射](docs/CreateBeamsColumnsBraces.md#interop-与-native-接口)。
+开发入口为 [SKILL.md](SKILL.md)。查看已有重载及对应源码，请查阅 [05 已追踪 Revit 接口清单](references/05已追踪Revit接口清单.md)。
+
+原生类、候选映射和实现细节分别见 [02 原生头解析](references/02结构模块原生头解析.md)、[03 接口封装清单](references/03BIMBase结构模块-Revit2027接口封装清单.md) 和 [04 设计记录与文件路由](references/04Revit与BIMBase结构建模对比及封装设计记录.md#2-架构与文件路由)。梁柱支撑示例见[建模接口映射](docs/CreateBeamsColumnsBraces.md#interop-与-native-接口)。
 
 ### LibraryImport 与 .NET Framework 4.8
 

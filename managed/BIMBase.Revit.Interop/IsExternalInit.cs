@@ -1,4 +1,4 @@
-// .NET Framework 4.8 缺少 C# record 的 init 访问器所需的编译器标记类型。
 namespace System.Runtime.CompilerServices;
 
+/// <summary>为 net48 提供编译器识别 init 访问器所需的标记类型，供记录类型等使用。</summary>
 internal static class IsExternalInit { }

@@ -1,8 +1,32 @@
 # Revit 与 BIMBase 结构建模对比及封装设计记录
 
+- [1. 按开发问题定位](#1-按开发问题定位)
+- [2. 结构梁建模对照](#2-结构梁建模对照)
+  - [2.1. 截面与梁类型](#21-截面与梁类型)
+    - [2.1.1. 从 BIMBase 标准截面生成族和类型](#211-从-bimbase-标准截面生成族和类型)
+    - [2.1.2. 从选定的族类型写回梁实例](#212-从选定的族类型写回梁实例)
+  - [2.2. 标高与楼层归属](#22-标高与楼层归属)
+  - [2.3. 梁轴线与构件创建](#23-梁轴线与构件创建)
+  - [2.4. 连续建梁与轴网分跨](#24-连续建梁与轴网分跨)
+  - [2.5. 事务与构件标识](#25-事务与构件标识)
+  - [2.6. 菜单交互（后续）](#26-菜单交互后续)
+- [3. 架构与文件路由](#3-架构与文件路由)
+  - [3.1. 从接口定位改动](#31-从接口定位改动)
+  - [3.2. 原生封装层文件职责](#32-原生封装层文件职责)
+  - [3.3. 托管互操作层文件职责](#33-托管互操作层文件职责)
+- [4. 跨层契约与检查](#4-跨层契约与检查)
+  - [4.1. 修改接口或重构时](#41-修改接口或重构时)
+  - [4.2. 写入、失败和撤销](#42-写入失败和撤销)
+- [5. 开发环境与构建配置](#5-开发环境与构建配置)
+- [6. 示例迁移与验收](#6-示例迁移与验收)
+  - [6.1. 接入示例](#61-接入示例)
+  - [6.2. 对照验证](#62-对照验证)
+  - [6.3. 兼容边界](#63-兼容边界)
+
+
 [开发工作流](../SKILL.md) · [02 原生头解析](02结构模块原生头解析.md) · [03 接口映射](03BIMBase结构模块-Revit2027接口封装清单.md)
 
-## 按开发问题定位
+## 1. 按开发问题定位
 
 | 问题 | 阅读范围 |
 | --- | --- |
@@ -14,11 +38,11 @@
 
 本文件记录仓库中的设计选择和实现状态。查找其他构件时，先搜索目标类型和方法。若无对应记录，再查 03 及源码，避免把梁的放置规则套用到其他构件。
 
-## 1. 结构梁建模对照
+## 2. 结构梁建模对照
 
 当前阶段只做非交互建梁。已有封装支持直梁、水平圆弧梁和按已知节点逐跨建梁。沿既有轴网自动识别支座和分跨尚未实现，菜单交互留待后续。
 
-### 1.1 截面与梁类型
+### 2.1. 截面与梁类型
 
 - **Revit 侧**　`Family`（族）、`FamilySymbol`（族类型）和 `FamilyInstance`（族实例）是三个类。`Symbol` 是 `FamilyInstance` 的属性，指向梁使用的族类型。截面形状和尺寸由族定义及参数决定。
 
@@ -41,9 +65,46 @@ flowchart LR
 图中梁 1 和梁 2 共用同一个族类型。梁 3 使用另一种截面规格，三根梁都属于同一个族。
 
 - **BIMBase 结构侧**　工程用 `PBStandardSectionProfile` 保存标准截面，`PBStructBeam` 通过截面业务键关联截面。同一截面可供多个构件复用。
+
+```mermaid
+flowchart LR
+    B1["PBStructBeam<br/>梁 1 · 构件键 B1"] -->|"截面键 K1"| P1["PBStandardSectionProfile<br/>K1 · 300 × 600 mm"]
+    B2["PBStructBeam<br/>梁 2 · 构件键 B2"] -->|"截面键 K1"| P1
+    B3["PBStructBeam<br/>梁 3 · 构件键 B3"] -->|"截面键 K2"| P2["PBStandardSectionProfile<br/>K2 · 400 × 800 mm"]
+
+    classDef beam fill:#eff6ff,stroke:#3970af,color:#173d68
+    classDef profile fill:#f3efff,stroke:#7956b3,color:#462c77
+    class B1,B2,B3 beam
+    class P1,P2 profile
+```
+
+梁 1 和梁 2 各有自己的构件键 B1、B2，但[写入的截面键](../native/src/kit/MemberWriter.cpp#L147)都是 K1，因此共用一条 300 × 600 mm 的标准截面记录。梁 3 通过 K2 引用另一条记录。图中的 B1～B3 和 K1、K2 都是业务键 `BPDataKey` 的简写，每个键由 `ClassId` 和 `DataId` 组成。
+
 - **封装层**　[按构件类别和截面类型名分组](../native/src/kit/ProjectCatalog.cpp#L126)，用 `FamilySymbol.FamilyId` 表示族。建梁时传入结构框架类别下的类型 ID（`FamilySymbol.Id`），提交时按截面业务键（`FamilySymbol.Section`）取回原生截面。
 
-#### 从 BIMBase 标准截面生成族和类型
+```mermaid
+flowchart LR
+    subgraph F["结构框架 · 矩形截面 · FamilyId = 10"]
+        T1["FamilySymbol<br/>Id = 21 · Section = K1"]
+        T2["FamilySymbol<br/>Id = 22 · Section = K2"]
+    end
+    B12["梁 1、梁 2"] -->|"选用类型 21"| T1
+    B3["梁 3"] -->|"选用类型 22"| T2
+    T1 -->|"提交时按 K1 查找"| P1["标准截面 K1<br/>300 × 600 mm"]
+    T2 -->|"提交时按 K2 查找"| P2["标准截面 K2<br/>400 × 800 mm"]
+
+    classDef beam fill:#eff6ff,stroke:#3970af,color:#173d68
+    classDef beamType fill:#e7f6f0,stroke:#24846a,color:#155343
+    classDef profile fill:#f3efff,stroke:#7956b3,color:#462c77
+    class B12,B3 beam
+    class T1,T2 beamType
+    class P1,P2 profile
+    style F fill:#fff4df,stroke:#b88128,color:#71490c
+```
+
+以梁 1 为例，`FamilyId = 10` 将两个矩形规格归到同一族，`Id = 21` 选中 300 × 600 mm 的类型，`Section = K1` 指向上图中梁 1 和梁 2 共用的工程截面。图中的族 ID 和类型 ID 是当前会话的示例值。
+
+#### 2.1.1. 从 BIMBase 标准截面生成族和类型
 
 封装层在[当前事务](../native/src/application/StructuralTransaction.h#L173)中维护共享目录 `std::deque<kit::FamilySymbolRecord> familySymbols_`。每条 [`br::kit::FamilySymbolRecord`](../native/src/kit/ProjectCatalog.h#L19) 对应一个可选类型，同族的记录共享 `familyId`。这样，插件可以按 Revit 的「族 → 类型」选型，BIMBase 仍按截面业务键保存关联。族 ID 和类型 ID 仅在当前会话有效。
 
@@ -73,25 +134,25 @@ for (int category : {BR_COLUMNS, BR_FRAMING}) {
 - **同族不同规格**　上图两种矩形截面在结构框架类别下共享 `FamilyId`，各有自己的 `Id` 和 `Section`。梁 1、梁 2 共用同一条 300 × 600 mm 类型记录。
 - **同一截面跨类别复用**　同一个截面会生成柱和结构框架两条记录，两者的族 ID、类型 ID 分别分配，`Section` 相同。梁和斜撑共用结构框架目录。
 
-#### 从选定的族类型写回梁实例
+#### 2.1.2. 从选定的族类型写回梁实例
 
-1. **传给 C#**　[`toAbiFamilySymbol`](../native/src/abi/CatalogConversion.h#L15) 将 `br::kit::FamilySymbolRecord` 转成 [`BR_FamilySymbol`](../native/include/bimbase_revit.h#L99)，把截面键拆为 `ClassId`、`DataId`，宽高从毫米换算为英尺。[`CopyFamilySymbol`](../managed/BIMBase.Revit.Interop/DB/Document.cs#L57) 将其复制为 C# 的 [`FamilySymbol`](../managed/BIMBase.Revit.Interop/DB/FamilySymbol.cs#L7)。
-2. **关联实例与类型**　[`doc.Create.NewFamilyInstance`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L20) 接收 `FamilySymbol`，向原生层传递其 `Id`。[`StructuralTransaction::stageMember`](../native/src/application/MemberCreation.cpp#L20) 将类型 ID 转成目录下标，校验类别后存入 [`MemberDraft.familySymbolIndex`](../native/src/model/MemberDraft.h#L35)。提交时用 [`familySymbols_[draft.familySymbolIndex]`](../native/src/application/StructuralTransaction.cpp#L76) 找到类型，对应上图的 `FamilyInstance.Symbol` 引用关系。
+1. **传给 C#**　[`toAbiFamilySymbol`](../native/src/abi/CatalogConversion.h#L15) 将 `br::kit::FamilySymbolRecord` 转成 [`BR_FamilySymbol`](../native/include/bimbase_revit.h#L99)，把截面键拆为 `ClassId`、`DataId`，宽高从毫米换算为英尺。[`CopyFamilySymbol`](../managed/BIMBase.Revit.Interop/DB/Document.cs#L79) 将其复制为 C# 的 [`FamilySymbol`](../managed/BIMBase.Revit.Interop/DB/FamilySymbol.cs#L13)。
+2. **关联实例与类型**　[`doc.Create.NewFamilyInstance`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L28) 接收 `FamilySymbol`，向原生层传递其 `Id`。[`StructuralTransaction::stageMember`](../native/src/application/MemberCreation.cpp#L20) 将类型 ID 转成目录下标，校验类别后存入 [`MemberDraft.familySymbolIndex`](../native/src/model/MemberDraft.h#L35)。提交时用 [`familySymbols_[draft.familySymbolIndex]`](../native/src/application/StructuralTransaction.cpp#L76) 找到类型，对应本节 Revit 图中的 `FamilyInstance.Symbol` 引用关系。
 3. **绑定原生截面**　[`resolveSectionProfile`](../native/src/kit/ProjectCatalog.cpp#L137) 按 `FamilySymbolRecord.sectionKey` 取回截面并核对 GUID 和尺寸。[`persistMember`](../native/src/kit/MemberWriter.cpp#L135) 通过 `SetTmpRelatedSectionProfile` 和 `SetProfileKey` 将截面绑定到 `PBStructBeam`。写入并回读后，[`MemberIdentity.key`](../native/src/kit/MemberStore.h#L12) 标识新梁，`FamilySymbolRecord.sectionKey` 标识它引用的截面。
 
-**临时矩形类型**　[`doc.Create.RectangularFamilySymbol`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L67) 创建的类型暂时没有截面业务键。只有提交使用该类型的构件时，才通过 [`PBStructBeam::GetOrCreateBeamSect`](../native/src/kit/ProjectCatalog.cpp#L151) 按宽高取得或创建截面。
+**临时矩形类型**　[`doc.Create.RectangularFamilySymbol`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L93) 创建的类型暂时没有截面业务键。只有提交使用该类型的构件时，才通过 [`PBStructBeam::GetOrCreateBeamSect`](../native/src/kit/ProjectCatalog.cpp#L151) 按宽高取得或创建截面。
 
-### 1.2 标高与楼层归属
+### 2.2. 标高与楼层归属
 
 - **Revit 侧**　`Level` 表示标高基准。建梁时分别传入参考标高和定位曲线，曲线端点包含实际高程。
 - **BIMBase 结构侧**　`PBStorey` 以层底标高和层高定义一个结构楼层。梁写入工程时需要明确所属楼层。
 - **封装层**　由层底标高和层高计算 `StoreyInfo.Base`、`Top`。当同一标高既是下层层顶又是上层层底时，按[当前规则](../native/src/model/MemberDraft.cpp#L20)将梁归入下层，端点高程保持不变。
 
-### 1.3 梁轴线与构件创建
+### 2.3. 梁轴线与构件创建
 
 - **Revit 侧**　`Document.Create.NewFamilyInstance(Curve, FamilySymbol, Level, StructuralType)` 用定位曲线放置族实例。`StructuralType.Beam` 指定梁，直梁轴线由 `Line.CreateBound` 生成。
 - **BIMBase 结构侧**　梁有专用对象 `PBStructBeam`。当前直梁实现用 `SetPosition` 设置两端点，关联楼层和截面后调用 `addToPBProject` 写入工程。
-- **封装层**　[`doc.Create.NewFamilyInstance`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L20) 通过 `StructuralType.Beam` 创建梁。轴线使用 `Line` 或水平 `Arc`，原生层将英尺换算为毫米，提交时[写入直线或圆弧](../native/src/kit/MemberWriter.cpp#L135)。
+- **封装层**　[`doc.Create.NewFamilyInstance`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L28) 通过 `StructuralType.Beam` 创建梁。轴线使用 `Line` 或水平 `Arc`，原生层将英尺换算为毫米，提交时[写入直线或圆弧](../native/src/kit/MemberWriter.cpp#L135)。
 
 **当前曲线重载的边界**
 
@@ -104,25 +165,25 @@ for (int category : {BR_COLUMNS, BR_FRAMING}) {
 
 点式柱继续使用 `NewColumn` 和标高、偏移参数。03 §4.1 中的地基梁属于另一条专业路径。上述范围描述当前代码，宿主验证情况见 §5。
 
-### 1.4 连续建梁与轴网分跨
+### 2.4. 连续建梁与轴网分跨
 
 - **Revit 侧**　`Grid.Curve` 提供轴线位置。沿轴网布梁还需根据柱、结构墙和已有梁等支座确定各跨，每跨对应一个梁实例。
 - **BIMBase 结构侧**　每根 `PBStructBeam` 对应一段梁轴线。当前框架模块使用预先计算的节点，按相邻节点生成各跨。
 - **封装层**　`doc.Create.NewFamilyInstance` 只接收单跨数据，分跨由上层的 [FramePlan](../examples/CreateBeamsColumnsBraces/Model/FramePlan.cs#L32) 处理。后续接入既有轴网时，先识别支座并沿轴线排序，再逐跨建梁。
 
-### 1.5 事务与构件标识
+### 2.5. 事务与构件标识
 
 - **Revit 侧**　`Transaction` 控制文档修改。`NewFamilyInstance` 成功后即可取得实例及其 `Element.Id`，事务回滚会撤销本次创建。
 - **BIMBase 结构侧**　原生事务组将整批构件作为一次撤销操作。构件写入工程后取得 `BPDataKey`，由 `ClassId` 和 `DataId` 组成。
-- **封装层**　用 `Transaction.Start` 开启事务，通过 `tx.Document.Create.NewFamilyInstance` 暂存构件。返回的 `FamilyInstance.Id` 是临时 ID。`tx.RollBack()` 丢弃暂存数据，`tx.Commit()` 批量写入。提交成功后、释放事务前，用 [tx.Document.GetInstanceKey](../managed/BIMBase.Revit.Interop/DB/Document.cs#L86) 将临时 ID 映射为构件的 `BusinessKey`。
+- **封装层**　用 `Transaction.Start` 开启事务，通过 `tx.Document.Create.NewFamilyInstance` 暂存构件。返回的 `FamilyInstance.Id` 是临时 ID。`tx.RollBack()` 丢弃暂存数据，`tx.Commit()` 批量写入。提交成功后、释放事务前，用 [tx.Document.GetInstanceKey](../managed/BIMBase.Revit.Interop/DB/Document.cs#L117) 将临时 ID 映射为构件的 `BusinessKey`。
 
-### 1.6 菜单交互（后续）
+### 2.6. 菜单交互（后续）
 
 - **Revit 侧**　`RevitCommandId.LookupPostableCommandId` 将 `PostableCommand.Beam` 解析为命令标识。`UIApplication.CanPostCommand` 和 `PostCommand` 分别负责检查和投递，后续拾取与绘制由 Revit 接管。
 - **BIMBase 结构侧**　需要宿主提供类似 `Lookup` 的原生命令查询能力，并由原生绘梁工具处理用户交互。
 - **封装层**　待查询能力可用后，将 Revit 梁命令 `ID_OBJECTS_BEAM` 映射到 BIMBase 绘梁命令，封装查询、检查和投递。
 
-## 2. 架构与文件路由
+## 3. 架构与文件路由
 
 ```mermaid
 flowchart LR
@@ -132,7 +193,7 @@ flowchart LR
     C --> D["原生层 · BIMBase KIT C++ API"]
 ```
 
-### 2.1 从接口定位改动
+### 3.1. 从接口定位改动
 
 C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Revit.Interop/)，分部文件都在 [Interop/](../managed/BIMBase.Revit.Interop/Interop/) 下，C++ 路径相对于 [native/src/](../native/src/)。先确定调用方看到的类型，再按 `EntryPoint` 的导出名查找原生实现。
 
@@ -147,7 +208,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 
 以**创建梁**为例，`br_new_family_instance()` 进入 `StructuralTransaction::createFamilyInstance()`，根据轴线和标高生成 `MemberDraft`。调用 `br_commit()` 后，事务复核工程及截面，在 `runInUndoGroup()` 中调用 `insertMember()`。回读成功后以 `MemberIdentity` 保存业务键和 GUID。
 
-### 2.2 原生封装层文件职责
+### 3.2. 原生封装层文件职责
 
 `native/` 生成 `BIMBase.Revit.Native.dll`。`include/` 保存对外的 C ABI，`src/` 按职责划分内部实现。各目录和文件在 [CMakeLists.txt](../native/CMakeLists.txt) 中显式列出，Visual Studio 按相同的目录结构分组。
 
@@ -169,7 +230,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 - C++ 类型使用 `PascalCase`，函数和变量使用 `lowerCamelCase`，常量以 `k` 开头，类的私有数据成员以 `_` 结尾。保留 C 接口的 `br_*` 和 `BR_*` 命名。
 - 区分会话 ID（`familySymbolId`）、目录下标（`familySymbolIndex`）和工程业务键（`sectionKey`）。尺寸、偏移和容差在内部使用毫米，字段用 `Mm` 标识，跨接口单位以公共头文件为准。
 
-### 2.3 托管互操作层文件职责
+### 3.3. 托管互操作层文件职责
 
 互操作层代码位于 `managed/BIMBase.Revit.Interop/`，程序集名称仍为 `BIMBase.Revit.Interop.dll`。命名空间以 `BIMBase.Structure` 为根，按 Revit SDK 的类型归属组织目录。例如 `Autodesk.Revit.Creation.Document` 对应 `BIMBase.Structure.Creation.Document`。同名的 `DB.Document` 表示工程，`Creation.Document` 通过工程的 `Create` 属性访问。
 
@@ -187,9 +248,9 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 
 按 SDK 的类型归属放置公共 API，普通类型各自成文件，同一类型中职责相对独立的操作可以拆成 `partial` 文件。区分代码命名空间、程序集名和原生 DLL 名。新增文件时核对 [Interop 构建清单](../managed/BIMBase.Revit.Interop/CMakeLists.txt)，保留不同目标框架的条件编译。
 
-## 3. 跨层契约与检查
+## 4. 跨层契约与检查
 
-### 3.1 修改接口或重构时
+### 4.1. 修改接口或重构时
 
 | 项目 | 当前约定与检查动作 |
 | --- | --- |
@@ -201,7 +262,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 
 具体结构体大小、字段偏移和兼容分支见[示例调用约定](../docs/CreateBeamsColumnsBraces.md#调用约定与失败处理)。仅重构时比较变更前后的签名、错误语义、调用方及构建清单，查找旧文件名、失效链接和反向依赖。
 
-### 3.2 写入、失败和撤销
+### 4.2. 写入、失败和撤销
 
 1. 在 BIMBase 主线程用 `using` 管理 `Transaction.Start(name)`。同一时间只允许一个活动会话，避免重入。查询和预览使用只读路径，输入校验失败后仍可修正预览。
 2. 写入沿 `Transaction.Write`、`invokeWrite` 暂存。托管侧和原生侧各自记录首次写入失败，避免上层吞掉异常后提交部分构件。取消时丢弃草稿。
@@ -209,7 +270,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 4. 写入异常时尝试恢复原撤销位置。收到 `BR_ROLLBACK_UNCONFIRMED` 后保留诊断、关闭会话并检查工程，避免自动重试。若提交已经成功，随后查询业务键失败，应单独报告查询错误，避免重复创建。
 5. 在原线程释放会话，工程切换或关闭后也要处理释放。目录指针和临时 ID 随会话失效。
 
-## 4. 开发环境与构建配置
+## 5. 开发环境与构建配置
 
 本机路径统一维护在 [.vscode/settings.json](../.vscode/settings.json)。
 
@@ -230,9 +291,9 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 - [Interop 构建配置](../managed/BIMBase.Revit.Interop/CMakeLists.txt) 支持 `net48` 和 `net10.0-windows`。当前宿主示例使用 `net48`，按目标选用配套程序集，构建中间产物及输出放入已忽略的目录。
 - 需要确认原生函数能否链接时，查看声明、实际宏展开或基类、目标对应的 x64 Release 导入库。可通过 `dumpbin /LINKERMEMBER:1` 核查符号。内联、工厂宏、虚调用需按实际实现判断。导入符号与宿主执行结果分别记录。
 
-## 5. 示例迁移与验收
+## 6. 示例迁移与验收
 
-### 5.1 接入示例
+### 6.1. 接入示例
 
 每个示例在自己的子目录下维护入口。以 [梁柱支撑示例](../examples/CreateBeamsColumnsBraces/CreateBeamsColumnsBraces.cs) 为例，`Host/` 注册 BIMBase 功能区并响应命令，`UI/` 收集参数和确认范围，`Model/` 负责参数校验及坐标计算。插件通过 `Transaction.Start` 启动事务，从 `tx.Document` 读取工程目录并通过 `doc.Create` 创建构件。
 
@@ -244,7 +305,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 - **部署**　按[部署说明](../README.md#部署底层-dll)配套更新 Native 和 Interop，核对目标宿主和 ABI 版本。
 - **注册**　用 [New-BIMBasePlugin.ps1](../scripts/New-BIMBasePlugin.ps1) 按插件名生成 `.plugin`，同步至示例子目录和 BIMBase 的 `c#plugin` 注册目录。默认引用 CMake 构建的同名 DLL。命令入口位于外部工程时，通过 `-EntryAssembly` 指定实际入口 DLL。参见[配置生成示例](../README.md#生成并同步插件配置)。
 
-### 5.2 对照验证
+### 6.2. 对照验证
 
 先固定原示例的参数、模型和操作顺序。需要宿主验证时，在工程副本上用等价输入核对创建数量、业务对象类型、端点或弧向、楼层、截面、材料、业务键和撤销粒度。另测无效输入、取消、失败恢复和提交后失效。区分静态核对、编译链接、BIMBase 实测及双宿主对照，分别记录证据。
 
@@ -254,7 +315,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 
 后续候选示例包括 `FrameBuilder`、`Truss`、`FoundationSlab`、`NewOpenings`、`ShaftHolePuncher`、`CreateDimensions` 和 `TagBeam`。
 
-### 5.3 兼容边界
+### 6.3. 兼容边界
 
 | 范围 | 实施与验证重点 |
 | --- | --- |

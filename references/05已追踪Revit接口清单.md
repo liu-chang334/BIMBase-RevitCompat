@@ -1,0 +1,97 @@
+# 已追踪 Revit 接口清单
+
+- [1. 创建族实例](#1-创建族实例)
+  - [1.1. Autodesk.Revit.Creation.Document.NewFamilyInstance](#11-autodeskrevitcreationdocumentnewfamilyinstance)
+- [2. 几何方法](#2-几何方法)
+  - [2.1. Autodesk.Revit.DB.Line.CreateBound](#21-autodeskrevitdblinecreatebound)
+  - [2.2. Autodesk.Revit.DB.Arc.Create（三点）](#22-autodeskrevitdbarccreate三点)
+  - [2.3. Autodesk.Revit.DB.Arc.Create（圆心、半径和角度）](#23-autodeskrevitdbarccreate圆心半径和角度)
+  - [2.4. Autodesk.Revit.DB.Curve.GetEndPoint](#24-autodeskrevitdbcurvegetendpoint)
+- [3. 事务方法](#3-事务方法)
+
+按 Revit 2027.3 的声明类型和重载登记本仓库已有的 C# 公开方法。签名以 Revit 为准，写全返回类型、声明类型、方法名、形参类型和名称。点击对应的 BIMBase 入口可查看实际声明。
+
+**已实现**表示仓库已有对应重载，支持范围见各条说明。**已适配**表示已有对应操作，但类型、调用方式或返回值存在差异。登记依据为源码及 SDK 静态核对，宿主验证情况见 [04 设计记录](04Revit与BIMBase结构建模对比及封装设计记录.md#52-对照验证)。仅有候选方案的重载保留在 [03 接口封装清单](03BIMBase结构模块-Revit2027接口封装清单.md)。
+
+## 1. 创建族实例
+
+### 1.1. Autodesk.Revit.Creation.Document.NewFamilyInstance
+
+```text
+public Autodesk.Revit.DB.FamilyInstance Autodesk.Revit.Creation.Document.NewFamilyInstance(
+    Autodesk.Revit.DB.Curve curve,
+    Autodesk.Revit.DB.FamilySymbol symbol,
+    Autodesk.Revit.DB.Level level,
+    Autodesk.Revit.DB.Structure.StructuralType structuralType
+)
+```
+
+**已实现** · [BIMBase.Structure.Creation.Document.NewFamilyInstance](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L28)
+
+通过 `tx.Document.Create.NewFamilyInstance(curve, symbol, level, structuralType)` 调用。当前支持直梁、水平圆弧梁和直线支撑。点式柱使用项目专有的 `NewColumn`，未计入 Revit 的点式重载。详见 [曲线放置限制](04Revit与BIMBase结构建模对比及封装设计记录.md#13-梁轴线与构件创建)。
+
+## 2. 几何方法
+
+以下方法均为**已适配**。仓库用 `BIMBase.Structure.DB.Point3` 表示 Revit 的 `Autodesk.Revit.DB.XYZ` 参数或返回值。
+
+### 2.1. Autodesk.Revit.DB.Line.CreateBound
+
+```text
+public static Autodesk.Revit.DB.Line Autodesk.Revit.DB.Line.CreateBound(
+    Autodesk.Revit.DB.XYZ endpoint1,
+    Autodesk.Revit.DB.XYZ endpoint2
+)
+```
+
+[BIMBase.Structure.DB.Line.CreateBound](../managed/BIMBase.Revit.Interop/DB/Line.cs#L16) 返回由两个端点确定的有界直线段。
+
+### 2.2. Autodesk.Revit.DB.Arc.Create（三点）
+
+```text
+public static Autodesk.Revit.DB.Arc Autodesk.Revit.DB.Arc.Create(
+    Autodesk.Revit.DB.XYZ end0,
+    Autodesk.Revit.DB.XYZ end1,
+    Autodesk.Revit.DB.XYZ pointOnArc
+)
+```
+
+[BIMBase.Structure.DB.Arc.Create](../managed/BIMBase.Revit.Interop/DB/Arc.cs#L29) 保存两端点和弧上点。用于建梁时再拟合并校验水平圆弧。
+
+### 2.3. Autodesk.Revit.DB.Arc.Create（圆心、半径和角度）
+
+```text
+public static Autodesk.Revit.DB.Arc Autodesk.Revit.DB.Arc.Create(
+    Autodesk.Revit.DB.XYZ center,
+    System.Double radius,
+    System.Double startAngle,
+    System.Double endAngle,
+    Autodesk.Revit.DB.XYZ xAxis,
+    Autodesk.Revit.DB.XYZ yAxis
+)
+```
+
+[BIMBase.Structure.DB.Arc.Create](../managed/BIMBase.Revit.Interop/DB/Arc.cs#L41) 仅生成有界圆弧，要求扫角大于 0 且小于 2π，两个坐标轴为正交单位向量。
+
+### 2.4. Autodesk.Revit.DB.Curve.GetEndPoint
+
+```text
+public Autodesk.Revit.DB.XYZ Autodesk.Revit.DB.Curve.GetEndPoint(System.Int32 index)
+```
+
+[BIMBase.Structure.DB.Curve.GetEndPoint](../managed/BIMBase.Revit.Interop/DB/Curve.cs#L32) 按索引 0 或 1 返回起点或终点。
+
+## 3. 事务方法
+
+以下方法均为**已适配**。Revit 返回 `TransactionStatus`，本仓库通过异常报告失败。
+
+```text
+public Autodesk.Revit.DB.TransactionStatus Autodesk.Revit.DB.Transaction.Start(System.String name)
+public Autodesk.Revit.DB.TransactionStatus Autodesk.Revit.DB.Transaction.Commit()
+public Autodesk.Revit.DB.TransactionStatus Autodesk.Revit.DB.Transaction.RollBack()
+```
+
+| BIMBase 入口 | 调用差异 |
+| --- | --- |
+| [BIMBase.Structure.DB.Transaction.Start](../managed/BIMBase.Revit.Interop/DB/Transaction.cs#L27) | 静态方法，返回绑定当前工程的 `Transaction`，调用方用 `using` 管理会话 |
+| [BIMBase.Structure.DB.Transaction.Commit](../managed/BIMBase.Revit.Interop/DB/Transaction.cs#L94) | 返回 `void`，提交暂存操作 |
+| [BIMBase.Structure.DB.Transaction.RollBack](../managed/BIMBase.Revit.Interop/DB/Transaction.cs#L98) | 返回 `void`，丢弃未提交的操作 |
