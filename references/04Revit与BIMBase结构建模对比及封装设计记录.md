@@ -8,6 +8,7 @@
   - [2.2. 标高与楼层归属](#22-标高与楼层归属)
     - [2.2.1. Level.Create 与统一标高](#221-levelcreate-与统一标高)
   - [2.3. 梁轴线与构件创建](#23-梁轴线与构件创建)
+    - [2.3.1. 点式竖直结构柱](#231-点式竖直结构柱)
   - [2.4. 连续建梁与轴网分跨](#24-连续建梁与轴网分跨)
     - [2.4.1. Grid.Create 与单根轴线](#241-gridcreate-与单根轴线)
   - [2.5. 事务与构件标识](#25-事务与构件标识)
@@ -80,7 +81,7 @@ flowchart LR
     class P1,P2 profile
 ```
 
-梁 1 和梁 2 各有自己的构件键 B1、B2，但[写入的截面键](../native/src/kit/MemberWriter.cpp#L148)都是 K1，因此共用一条 300 × 600 mm 的标准截面记录。梁 3 通过 K2 引用另一条记录。图中的 B1～B3 和 K1、K2 都是业务键 `BPDataKey` 的简写，每个键由 `ClassId` 和 `DataId` 组成。
+梁 1 和梁 2 各有自己的构件键 B1、B2，但[写入的截面键](../native/src/kit/MemberWriter.cpp#L155)都是 K1，因此共用一条 300 × 600 mm 的标准截面记录。梁 3 通过 K2 引用另一条记录。图中的 B1～B3 和 K1、K2 都是业务键 `BPDataKey` 的简写，每个键由 `ClassId` 和 `DataId` 组成。
 
 - **封装层**　[按构件类别和截面类型名分组](../native/src/kit/ProjectCatalog.cpp#L126)，用 `FamilySymbol.FamilyId` 表示族。建梁时传入结构框架类别下的类型 ID（`FamilySymbol.Id`），提交时按截面业务键（`FamilySymbol.Section`）取回原生截面。
 
@@ -139,16 +140,16 @@ for (int category : {BR_COLUMNS, BR_FRAMING}) {
 #### 2.1.2. 从选定的族类型写回梁实例
 
 1. **传给 C#**　[`toAbiFamilySymbol`](../native/src/abi/CatalogConversion.h#L15) 将 `br::kit::FamilySymbolRecord` 转成 [`BR_FamilySymbol`](../native/include/bimbase_revit.h#L99)，把截面键拆为 `ClassId`、`DataId`，宽高从毫米换算为英尺。[`CopyFamilySymbol`](../managed/BIMBase.Revit.Interop/DB/Document.cs#L79) 将其复制为 C# 的 [`FamilySymbol`](../managed/BIMBase.Revit.Interop/DB/FamilySymbol.cs#L13)。
-2. **关联实例与类型**　[`doc.Create.NewFamilyInstance`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L28) 接收 `FamilySymbol`，向原生层传递其 `Id`。[`StructuralTransaction::stageMember`](../native/src/application/MemberCreation.cpp#L31) 将类型 ID 转成目录下标，校验类别后存入 [`MemberDraft.familySymbolIndex`](../native/src/model/MemberDraft.h#L35)。提交时用 [`familySymbols_[draft.familySymbolIndex]`](../native/src/application/StructuralTransaction.cpp#L97) 找到类型，对应本节 Revit 图中的 `FamilyInstance.Symbol` 引用关系。
-3. **绑定原生截面**　[`resolveSectionProfile`](../native/src/kit/ProjectCatalog.cpp#L137) 按 `FamilySymbolRecord.sectionKey` 取回截面并核对 GUID 和尺寸。[`persistMember`](../native/src/kit/MemberWriter.cpp#L136) 通过 `SetTmpRelatedSectionProfile` 和 `SetProfileKey` 将截面绑定到 `PBStructBeam`。写入并回读后，[`MemberIdentity.key`](../native/src/kit/MemberStore.h#L12) 标识新梁，`FamilySymbolRecord.sectionKey` 标识它引用的截面。
+2. **关联实例与类型**　[`doc.Create.NewFamilyInstance`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L25) 接收 `FamilySymbol`，向原生层传递其 `Id`。[`StructuralTransaction::stageMember`](../native/src/application/MemberCreation.cpp#L31) 将类型 ID 转成目录下标，校验类别后存入 [`MemberDraft.familySymbolIndex`](../native/src/model/MemberDraft.h#L35)。提交时用 [`familySymbols_[draft.familySymbolIndex]`](../native/src/application/StructuralTransaction.cpp#L97) 找到类型，对应本节 Revit 图中的 `FamilyInstance.Symbol` 引用关系。
+3. **绑定原生截面**　[`resolveSectionProfile`](../native/src/kit/ProjectCatalog.cpp#L140) 按 `FamilySymbolRecord.sectionKey` 取回截面并核对 GUID 和尺寸。[`persistMember`](../native/src/kit/MemberWriter.cpp#L143) 通过 `SetTmpRelatedSectionProfile` 和 `SetProfileKey` 将截面绑定到 `PBStructBeam`。写入并回读后，[`MemberIdentity.key`](../native/src/kit/MemberStore.h#L12) 标识新梁，`FamilySymbolRecord.sectionKey` 标识它引用的截面。
 
-**临时矩形类型**　[`doc.Create.RectangularFamilySymbol`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L82) 创建的类型暂时没有截面业务键。只有提交使用该类型的构件时，才通过 [`PBStructBeam::GetOrCreateBeamSect`](../native/src/kit/ProjectCatalog.cpp#L151) 按宽高取得或创建截面。
+**临时矩形类型**　[`doc.Create.RectangularFamilySymbol`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L79) 创建的类型暂时没有截面业务键。只有提交使用该类型的构件时，才通过 [`PBStructBeam::GetOrCreateBeamSect`](../native/src/kit/ProjectCatalog.cpp#L154) 按宽高取得或创建截面。
 
 ### 2.2. 标高与楼层归属
 
 - **Revit 侧**　`Level` 表示标高基准。建梁时分别传入参考标高和定位曲线，曲线端点包含实际高程。
 - **BIMBase 结构侧**　`PBStorey` 以层底标高和层高定义一个结构楼层。梁写入工程时需要明确所属楼层。
-- **封装层**　由层底标高和层高计算 `StoreyInfo.Base`、`Top`。当同一标高既是下层层顶又是上层层底时，按[当前规则](../native/src/model/MemberDraft.cpp#L20)将梁归入下层，端点高程保持不变。
+- **封装层**　由层底标高和层高计算 `StoreyInfo.Base`、`Top`。当同一标高既是下层层顶又是上层层底时，按[当前规则](../native/src/model/MemberDraft.cpp#L37)将梁归入下层，端点高程保持不变。
 
 #### 2.2.1. Level.Create 与统一标高
 
@@ -166,7 +167,7 @@ for (int category : {BR_COLUMNS, BR_FRAMING}) {
 
 - **Revit 侧**　`Document.Create.NewFamilyInstance(Curve, FamilySymbol, Level, StructuralType)` 用定位曲线放置族实例。`StructuralType.Beam` 指定梁，直梁轴线由 `Line.CreateBound` 生成。
 - **BIMBase 结构侧**　梁有专用对象 `PBStructBeam`。当前直梁实现用 `SetPosition` 设置两端点，关联楼层和截面后调用 `addToPBProject` 写入工程。
-- **封装层**　[`doc.Create.NewFamilyInstance`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L28) 通过 `StructuralType.Beam` 创建梁。轴线使用 `Line` 或水平 `Arc`，原生层将英尺换算为毫米，提交时[写入直线或圆弧](../native/src/kit/MemberWriter.cpp#L136)。
+- **封装层**　[`doc.Create.NewFamilyInstance`](../managed/BIMBase.Revit.Interop/Creation/Document.cs#L25) 通过 `StructuralType.Beam` 创建梁。轴线使用 `Line` 或水平 `Arc`，原生层将英尺换算为毫米，提交时[写入直线或圆弧](../native/src/kit/MemberWriter.cpp#L143)。
 
 **当前曲线重载的边界**
 
@@ -177,7 +178,19 @@ for (int category : {BR_COLUMNS, BR_FRAMING}) {
 | `StructuralType.Brace` 与 `Line` | 用参考标高和轴线高程判断相邻楼层，保留端点绝对坐标 | 同时覆盖传层底和层顶两种情况。旧 `NewFraming` 接口仍显式设置支撑参考标高 |
 | 弧形支撑、倾斜圆弧梁、退化轴线、跨会话类型或标高 | 拒绝输入并保留写入失败 | 即使调用方捕获异常，后续提交仍应失败 |
 
-点式柱继续使用 `NewColumn` 和标高、偏移参数。03 §4.1 中的地基梁属于另一条专业路径。上述范围描述当前代码，宿主验证情况见 §5。
+点式柱见下一节。03 §4.1 中的地基梁属于另一条专业路径。上述范围描述当前代码，宿主验证情况见 §6。
+
+#### 2.3.1. 点式竖直结构柱
+
+**Revit 契约。** [本机 2027.3 帮助](../../../Revit%202027.3%20SDK/RevitAPI.chm)（27.3.0.0）、安装版 `RevitAPI.xml` 第 289135 行和程序集 27.0.4.0 元数据均将 [XYZ 重载](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-API-MainReference/files/html/5cc3f69b-7782-8e4c-2b4e-4fe4495217ae.htm) 归于 `Autodesk.Revit.Creation.ItemFactoryBase`，由 `Creation.Document` 继承。可写事务内选用本工程已激活的 `OST_StructuralColumns` 族类型和标高，传 `StructuralType.Column`，返回具有元素身份的 `FamilyInstance`。类型未激活、类型或标高不在文档中可引发参数异常，调用方还应考虑创建失败返回空值的情况。按[开发指南表 32](https://help.autodesk.com/cloudhelp/2024/ENU/Revit-API/files/Revit_API_Developers_Guide/Revit_Geometric_Elements/Family_Instances/Revit_API_Revit_API_Developers_Guide_Revit_Geometric_Elements_Family_Instances_FamilyInstances_html.html)，Revit 默认向上延伸到下一标高，缺少可用标高时采用默认柱高。
+
+**示例与约束。** [FrameBuilder](../../../Revit%202027.3%20SDK/Samples/FrameBuilder/CS/FrameBuilder.cs#L178) 传层底，[CreateBeamsColumnsBraces](../../../Revit%202027.3%20SDK/Samples/CreateBeamsColumnsBraces/CS/CreateBeamsColumnsBraces.cs#L331) 先传层顶，两者均传零 Z，再显式设置柱端标高和偏移。[StructSample](../../../Revit%202027.3%20SDK/Samples/StructSample/CS/Command.cs#L249) 使用墙定位线上的点，并另行旋转。当前只覆盖竖直柱放置。兼容层约定 Z 为 0 或与所选结构边界高程相差不超过 0.01 mm，其他高差用 `SetOffset` 表达，不推断任意 Z 的含义。
+
+**接口与身份。** [ItemFactoryBase.cs](../managed/BIMBase.Revit.Interop/Creation/ItemFactoryBase.cs) 经 `Transaction.Write` 核对坐标、类型、用途和标高快照。柱类型可来自工程截面或已登记的临时矩形，无需加载 RFA 或单独激活。经 `br_new_family_instance_at_point` 进入 [createFamilyInstance(BR_Point, …)](../native/src/application/MemberCreation.cpp)，按会话 ID 查目录，长度从英尺转成毫米，暂存草稿。失败抛异常并阻止提交。[FamilyInstance](../managed/BIMBase.Revit.Interop/DB/FamilyInstance.cs) 保存原始选型、参考标高和插入点 `Location`，点式柱的 `Curve` 为空。快照不跟随后续参数变化，`Id` 仅限当前会话，提交后在释放前用 `GetInstanceKey` 按键和 GUID 复核。
+
+**楼层推导。** [assignColumnLevels](../native/src/model/MemberDraft.cpp) 只使用结构边界目录。统一标高先按 §2.2.1 唯一匹配。层底默认取本层层顶，楼层共用边界时向上放置。独立层顶允许暂存，须在提交前显式补齐相邻底顶约束，不能越过断层或凭空设定柱高。旧 `NewColumn → br_new_column` 共用草稿，保留零 Z 和显式约束。两者均可通过 `doc.SetLevel`、`doc.SetOffset`、`doc.SetMaterial` 修改草稿。提交预检要求底顶属于同一实际楼层，分别加上偏移后的柱高须有限且大于 0.01 mm。
+
+**入库与核验。** [提交](../native/src/application/StructuralTransaction.cpp) 复核工程、楼层和截面，在撤销组内由 [MemberWriter](../native/src/kit/MemberWriter.cpp) 创建 `PBStructColumn`，设置柱高、竖向端点、物理层号、截面和材料，调用 `addToPBProject`。按业务键回读对象类型、端点、柱高、层号、截面、材料、GUID 和三维图形。异常沿用撤销组恢复和回滚未确认诊断。当前无跨事务标高联动、斜柱、跨层约束或任意族参数求解。已静态核对声明和导入符号，[用例](../tests/ApiTests/Creation/ItemFactoryBase/NewFamilyInstance.cs) 待编译及宿主验证，需另核对共用边界、统一标高、存盘重开、切换工程与撤销重做。
 
 ### 2.4. 连续建梁与轴网分跨
 
@@ -231,7 +244,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 | 查目录、实例键 | `DB/Document.cs` | `NativeMethods.Document.cs` | `abi/DocumentApi.cpp` | `kit/ProjectCatalog.cpp`、`abi/CatalogConversion.h`、`kit/MemberInventory.cpp` |
 | 创建统一标高 | `DB/Level.cs` | `NativeMethods.Document.cs` | `abi/DocumentApi.cpp` | `application/StructuralTransaction.cpp`、`model/DatumLevel.cpp`、`kit/DatumStore.cpp` |
 | 创建轴线、改名与读取 | `DB/Grid.cs` | `NativeMethods.Grid.cs` | `abi/GridApi.cpp` | `application/GridCreation.cpp`、`model/GridDraft.cpp`、`kit/AxisGeometry.cpp`、`kit/GridStore.cpp` |
-| 创建实例、声明临时类型 | `Creation/Document.cs` | `NativeMethods.Creation.cs` | `abi/CreationApi.cpp` | `application/MemberCreation.cpp`、`model/MemberDraft.cpp`、`kit/MemberWriter.cpp` |
+| 创建实例、声明临时类型 | `Creation/ItemFactoryBase.cs`、`Creation/Document.cs` | `NativeMethods.Creation.cs` | `abi/CreationApi.cpp` | `application/MemberCreation.cpp`、`model/MemberDraft.cpp`、`kit/MemberWriter.cpp` |
 | 标高、偏移和材料 | `DB/Document.Parameters.cs` | `NativeMethods.Document.cs` | `abi/DocumentApi.cpp` | `application/MemberCreation.cpp`、`kit/MemberWriter.cpp` |
 | 框架替换 | `DB/Document.Frame.cs` | `NativeMethods.Document.cs` | `abi/DocumentApi.cpp` | `application/FrameOperations.cpp`、`kit/MemberInventory.cpp` |
 | 支撑预览和批量操作 | `DB/Document.Braces.cs` | `NativeMethods.Braces.cs` | `abi/BracesApi.cpp` | `application/FrameOperations.cpp`、`model/BraceLayout.cpp`、`kit/MemberStore.h` |
@@ -270,7 +283,8 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 | [LibraryImportAttribute.net48.cs](../managed/BIMBase.Revit.Interop/LibraryImportAttribute.net48.cs) | net48 编译期兼容 | 补充 .NET Framework 4.8 缺少的特性声明。[项目文件](../managed/BIMBase.Revit.Interop/BIMBase.Revit.Interop.csproj)启用 SDK 的源生成器和转发模式。现代 .NET 构建排除此文件。 |
 | [DB/Transaction.cs](../managed/BIMBase.Revit.Interop/DB/Transaction.cs) | `DB.Transaction` | 开启与释放会话，检查线程并管理提交、回滚和首次写入异常。 |
 | [DB/Document.cs](../managed/BIMBase.Revit.Interop/DB/Document.cs) | `DB.Document` | 提供目录快照、`Create` 入口和业务键查询。[参数](../managed/BIMBase.Revit.Interop/DB/Document.Parameters.cs)、[框架替换](../managed/BIMBase.Revit.Interop/DB/Document.Frame.cs)和[支撑批处理](../managed/BIMBase.Revit.Interop/DB/Document.Braces.cs)分文件维护。 |
-| [Creation/Document.cs](../managed/BIMBase.Revit.Interop/Creation/Document.cs) | `Creation.Document` | 实现 `NewFamilyInstance`、`NewColumn`、`NewFraming` 和 `RectangularFamilySymbol`。 |
+| [Creation/ItemFactoryBase.cs](../managed/BIMBase.Revit.Interop/Creation/ItemFactoryBase.cs) | `Creation.ItemFactoryBase` | 保存文档引用，声明点式 `NewFamilyInstance`。 |
+| [Creation/Document.cs](../managed/BIMBase.Revit.Interop/Creation/Document.cs) | `Creation.Document` | 继承点式重载，实现曲线 `NewFamilyInstance`、`NewColumn`、`NewFraming` 和 `RectangularFamilySymbol`。 |
 | [DB/](../managed/BIMBase.Revit.Interop/DB/) | `DB` 通用类型 | 标高、楼层、族类型、实例、业务键、点和曲线各自独立成文件。 |
 | [DB/Structure/](../managed/BIMBase.Revit.Interop/DB/Structure/) | `DB.Structure` 结构专业类型 | 维护 `StructuralType` 等结构枚举、支撑批处理选项和预览结果。 |
 
@@ -284,7 +298,7 @@ C# 公开入口相对于 [managed/BIMBase.Revit.Interop/](../managed/BIMBase.Rev
 
 | 项目 | 当前约定与检查动作 |
 | --- | --- |
-| ABI 与版本 | Interop 请求 v5，Native 接受 v2～v5。v2、v3 只枚举结构边界，v4 起包含统一标高。v5 新增 `br_create_grid`、`br_set_grid_name`、`br_grid`，复用 80 字节的 `BR_Curve`，保留旧入口与布局。宿主需提供 `BPLevelDataModule.dll`、`PBCommonAxisManager.dll` |
+| ABI 与版本 | Interop 请求 v6，Native 接受 v2～v6。v2、v3 只枚举结构边界，v4 起包含统一标高。v5 新增 `br_create_grid`、`br_set_grid_name`、`br_grid`，复用 80 字节的 `BR_Curve`。v6 新增 `br_new_family_instance_at_point`，按值传递 24 字节的 `BR_Point`，保留旧入口与布局。宿主需提供 `BPLevelDataModule.dll`、`PBCommonAxisManager.dll` |
 | 布局和调用 | Windows x64。逐一核对数值宽度、符号、枚举值、对齐、字段顺序、指针方向和 `ref/out`。例如 `BR_Session` 对应 `ulong`，`BR_Id` 对应 `long`。变更结构时检查原生 `static_assert` 及托管布局 |
 | 字符串和异常 | 事务名、线程诊断使用 UTF-8。族名、类型名和轴号使用 UTF-16。`br_grid` 借出的轴号由会话持有，必须在下次调用前复制。C++ 异常在导出边界转为状态码，失败后在下次原生调用前复制 `br_last_error()` |
 | 单位和坐标 | 坐标、偏移和标高等接口长度用英尺，KIT 内部用毫米，`1 ft = 304.8 mm`。明确标记 `Mm` 或 `_mm` 的截面输入用整数毫米。区分绝对坐标与相对标高的偏移 |

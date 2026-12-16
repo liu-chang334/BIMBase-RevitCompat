@@ -16,6 +16,7 @@ set(interop_sources
     IsExternalInit.cs
     LibraryImportAttribute.net48.cs
     Creation/Document.cs
+    Creation/ItemFactoryBase.cs
     DB/Arc.cs
     DB/BusinessKey.cs
     DB/Curve.cs

@@ -27,8 +27,8 @@ extern "C" {
 #define BR_NOEXCEPT
 #endif
 
-/// @brief v5 新增单根轴线的创建、改名和读取，保留 v2～v4 的入口和结构布局。
-enum { BR_ABI_VERSION = 5 };
+/// @brief v6 新增按参考标高放置点式柱的入口，保留 v2～v5 的入口和结构布局。
+enum { BR_ABI_VERSION = 6 };
 
 /// @brief 除 br_last_error() 外，所有导出函数均返回以下状态码。
 enum {
@@ -266,6 +266,19 @@ BR_API int32_t br_stage_braces(BR_Session session, BR_Id preview_id) BR_NOEXCEPT
  * @return 暂存成功返回 BR_OK，失败时返回会话错误码。
  */
 BR_API int32_t br_new_column(BR_Session session, BR_Point point, BR_Id family_symbol_id, BR_Id level, BR_Id *instance) BR_NOEXCEPT;
+
+/**
+ * @brief 按点和参考标高暂存竖直结构柱，默认从结构层底延伸到本层层顶。要求 ABI v6。
+ * @param[in] session 尚未提交的会话。
+ * @param[in] location 工程平面坐标，单位为英尺。z 传 0 或参考标高的绝对高程，偏移另设。
+ * @param[in] family_symbol_id 本会话中 BR_COLUMNS 类别的类型 ID。
+ * @param[in] level 结构边界或唯一匹配该边界的统一标高 ID。独立层顶须在提交前另设底标高。
+ * @param[in] structural_type 仅支持 BR_COLUMN。
+ * @param[out] instance 暂存柱的实例 ID，可设置标高、偏移和材料，提交后可查询业务键。
+ * @return 成功返回 BR_OK，位置、选型、标高或会话无效时返回错误码。
+ */
+BR_API int32_t br_new_family_instance_at_point(BR_Session session, BR_Point location, BR_Id family_symbol_id, BR_Id level,
+                                               int32_t structural_type, BR_Id *instance) BR_NOEXCEPT;
 
 /**
  * @brief 在参考标高上暂存一个曲线定位的结构族实例，创建后即可提交。

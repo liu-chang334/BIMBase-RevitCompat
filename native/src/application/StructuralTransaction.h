@@ -32,7 +32,7 @@ public:
      * @brief 绑定活动工程，按结构楼层生成标高目录，并为已有截面建立共享类型目录。
      * @param[in] project 会话绑定的可编辑工程。
      * @param[in] description 提交时用于撤销组的事务名称。
-     * @param[in] abiVersion 会话协商的版本，v4 起读入统一标高，v5 起支持轴线。
+     * @param[in] abiVersion 会话协商的版本，v4 起读入统一标高，v5 起支持轴线，v6 起支持点式族实例。
      * @throws std::runtime_error 楼层标高、层高或截面目录无法通过校验。
      */
     StructuralTransaction(BPProjectR project, const char *description, int32_t abiVersion);
@@ -82,13 +82,17 @@ public:
     const model::GridDraft &grid(BR_Id id);
 
     /**
-     * @brief 按平面点暂存柱，约束及偏移在提交前另设。
-     * @param[in] point z 为 0 的平面点，单位为英尺。
+     * @brief 按点放置竖直结构柱，沿用原柱接口的目录、实例 ID 和约束写入流程。
+     * @param[in] location 工程平面点，单位为英尺。新入口还允许 z 与参考标高重合。
      * @param[in] familySymbolId 当前会话中的柱类型 ID。
-     * @param[in] levelId 初始标高 ID。
+     * @param[in] levelId 参考标高 ID，统一标高须匹配唯一结构边界。
+     * @param[in] structuralType 仅接受 BR_COLUMN。
+     * @param[in] placement 新入口按层底推导层顶，br_new_column 保留显式约束。
      * @return 暂存柱的临时实例 ID。
+     * @throws std::runtime_error 版本、选型、标高、坐标或结构用途无效。
      */
-    BR_Id createColumn(BR_Point point, BR_Id familySymbolId, BR_Id levelId);
+    BR_Id createFamilyInstance(BR_Point location, BR_Id familySymbolId, BR_Id levelId, int structuralType,
+                               model::MemberLevelMode placement = model::MemberLevelMode::ReferenceLevel);
 
     /**
      * @brief 以绝对坐标暂存梁或支撑，保留轴线方向和圆弧几何。
@@ -101,7 +105,7 @@ public:
      * @throws std::runtime_error 已暂存支撑批次，或目录引用、轴线、结构类型无效。
      */
     BR_Id createFamilyInstance(const BR_Curve &curve, BR_Id familySymbolId, BR_Id levelId, int structuralType,
-                               model::FramingLevelMode placement = model::FramingLevelMode::ReferenceLevel);
+                               model::MemberLevelMode placement = model::MemberLevelMode::ReferenceLevel);
 
     /**
      * @brief 修改柱的底、顶标高下标或支撑的参考标高下标，保留支撑的绝对坐标。

@@ -38,18 +38,20 @@ BR_Id StructuralTransaction::stageMember(model::MemberDraft member, BR_Id family
     return id;
 }
 
-BR_Id StructuralTransaction::createColumn(BR_Point point, BR_Id familySymbolId, BR_Id levelId) {
+BR_Id StructuralTransaction::createFamilyInstance(BR_Point location, BR_Id familySymbolId, BR_Id levelId, int structuralType,
+                                                  model::MemberLevelMode placement) {
+    require(placement == model::MemberLevelMode::ExplicitConstraints || abiVersion_ >= 6, "Point placement requires ABI v6.");
+    require(structuralType == BR_COLUMN, "Point placement requires a structural column.");
     model::MemberDraft draft{};
     draft.kind = BR_COLUMN;
-    draft.baseLevelIndex = draft.topLevelIndex = placementLevelIndex(levelId);
-    draft.start = draft.end = model::toMillimetres(point);
-    require(std::abs(draft.start.z) <= model::kGeometryToleranceMm,
-            "Use column level constraints and offsets with a zero-Z placement point.");
+    const auto index = placementLevelIndex(levelId);
+    draft.start = draft.end = model::toMillimetres(location);
+    draft.assignColumnLevels(levels_, index, placement);
     return stageMember(std::move(draft), familySymbolId);
 }
 
 BR_Id StructuralTransaction::createFamilyInstance(const BR_Curve &curve, BR_Id familySymbolId, BR_Id levelId, int structuralType,
-                                                  model::FramingLevelMode placement) {
+                                                  model::MemberLevelMode placement) {
     require(structuralType == BR_BEAM || structuralType == BR_BRACE, "Curve placement requires a beam or brace.");
     require(curve.kind == BR_LINE || (curve.kind == BR_ARC && structuralType == BR_BEAM),
             "Expected a bounded line or a circular beam arc.");

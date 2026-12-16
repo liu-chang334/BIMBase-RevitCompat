@@ -11,8 +11,8 @@ public abstract class Curve
     /// <exception cref="ArgumentException">端点坐标含非有限值，或两端点重合。</exception>
     internal Curve(Point3 start, Point3 end)
     {
-        CheckPoint(start, nameof(start));
-        CheckPoint(end, nameof(end));
+        start.CheckFinite(nameof(start));
+        end.CheckFinite(nameof(end));
         if (start == end)
             throw new ArgumentException("定位曲线的两个端点不能重合。");
         Start = start;
@@ -35,16 +35,4 @@ public abstract class Curve
         1 => End,
         _ => throw new ArgumentOutOfRangeException(nameof(index))
     };
-
-    /// <summary>检查点的三个坐标分量是否均为有限数值。</summary>
-    /// <param name="point">待检查的三维点。</param>
-    /// <param name="name">用于异常提示的原始参数名。</param>
-    /// <exception cref="ArgumentException">任一分量为 NaN 或无穷大。</exception>
-    private protected static void CheckPoint(Point3 point, string name)
-    {
-        // 逐个检查坐标分量 x，兼容缺少 double.IsFinite 的 net48。
-        static bool Finite(double x) => !double.IsNaN(x) && !double.IsInfinity(x);
-        if (!Finite(point.X) || !Finite(point.Y) || !Finite(point.Z))
-            throw new ArgumentException("坐标必须是有限值。", name);
-    }
 }

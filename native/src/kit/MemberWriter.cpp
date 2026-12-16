@@ -93,12 +93,19 @@ bool samePoint(GePoint3dCR actual, BR_Point expected) {
 
 template <class T>
 std::string verifyStoredMember(BPProjectR project, BPDataKeyCR key, BR_Point start, BR_Point end, const SectionProfilePtr &profile,
-                               int material, bool markForReplacement, const std::optional<BR_Point> &arcMidpoint = {}) {
+                               int material, bool markForReplacement, const std::optional<BR_Point> &arcMidpoint = {},
+                               const PBStorey *storey = nullptr) {
     auto persisted = BPObjectExtensionManager::Get().getBPObject(project, key);
     auto *saved = dynamic_cast<T *>(persisted.get());
     if (!saved || !samePoint(saved->GetStartPoint(), start) || !samePoint(saved->GetEndPoint(), end))
         throw std::runtime_error("保存后的构件定位与输入不一致。");
-    if constexpr (std::is_same_v<T, PBStructBeam>) {
+    if constexpr (std::is_same_v<T, PBStructColumn>) {
+        // 几何端点与柱高、所属结构层分别保存，须核对业务数据，避免只生成正确的外观。
+        require(storey && saved->GetMbrFloorNo() == storey->GetPhysicalStoreyNum(), "保存后的柱楼层与所选楼层不一致。");
+        require(std::abs(saved->GetHeight() - (end.z - start.z)) <= model::kGeometryToleranceMm,
+                "保存后的柱高与底顶约束不一致。");
+        require(!std::string_view(saved->getGuid().c_str()).empty(), "保存后的柱缺少构件标识。");
+    } else if constexpr (std::is_same_v<T, PBStructBeam>) {
         require(saved->IsArc() == arcMidpoint.has_value(), "保存后的梁轴线类型与输入不一致。");
         if (arcMidpoint) {
             // 两端相同的圆弧也可能弯向不同方向，按弧长一半处的点复核。
@@ -164,8 +171,8 @@ MemberIdentity persistMember(BPProjectR project, T &object, const model::MemberD
         if (saved->replaceInProject(project, true) != P3DStatus::SUCCESS)
             throw std::runtime_error("BIMBase 无法保存构件参数。");
     }
-    return {key,
-            verifyStoredMember<T>(project, key, member.start, member.end, profile, material, markForReplacement, member.arcMidpoint)};
+    return {key, verifyStoredMember<T>(project, key, member.start, member.end, profile, material, markForReplacement,
+                                       member.arcMidpoint, &storey)};
 }
 
 template <class T>

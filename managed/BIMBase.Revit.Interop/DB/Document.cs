@@ -105,18 +105,21 @@ public sealed partial class Document
     }
 
     /// <summary>在传递类型 ID 和标高 ID 前检查选型资格及会话归属。</summary>
-    /// <param name="symbol">拟用于梁或支撑的结构框架类型。</param>
+    /// <param name="symbol">拟用于放置的结构族类型。</param>
     /// <param name="level">放置构件时选用的参考标高。</param>
+    /// <param name="category">点式柱要求柱类型，曲线放置要求框架类型。</param>
     /// <exception cref="ArgumentNullException">族类型或标高为空。</exception>
     /// <exception cref="ArgumentException">类型未激活、类别不匹配，或类型和标高中有未登记的值。</exception>
-    internal void ValidateFramingPlacement(FamilySymbol symbol, Level level)
+    internal void ValidatePlacement(FamilySymbol symbol, Level level, StructuralCategory category)
     {
         if (symbol is null)
             throw new ArgumentNullException(nameof(symbol));
         if (level is null)
             throw new ArgumentNullException(nameof(level));
-        if (!_knownSymbols.Contains(symbol) || !symbol.IsActive || symbol.Category != StructuralCategory.Framing)
-            throw new ArgumentException("请选择本事务中有效的结构框架类型。", nameof(symbol));
+        if (!_knownSymbols.Contains(symbol) || !symbol.IsActive || symbol.Category != category)
+            throw new ArgumentException(category == StructuralCategory.Columns
+                ? "请选择本事务中有效的结构柱类型。"
+                : "请选择本事务中有效的结构框架类型。", nameof(symbol));
         if (!_knownLevels.Contains(level))
             throw new ArgumentException("请选择本事务中的标高。", nameof(level));
     }

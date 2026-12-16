@@ -21,7 +21,15 @@ int32_t br_rectangular_symbol(BR_Session token, int32_t category, int32_t width,
 int32_t br_new_column(BR_Session token, BR_Point point, BR_Id familySymbolId, BR_Id level, BR_Id *instance) noexcept {
     return invokeWrite(token, [&](StructuralTransaction &tx) {
         require(instance, "Missing column ID output.");
-        *instance = tx.createColumn(point, familySymbolId, level);
+        *instance = tx.createFamilyInstance(point, familySymbolId, level, BR_COLUMN, br::model::MemberLevelMode::ExplicitConstraints);
+    });
+}
+
+int32_t br_new_family_instance_at_point(BR_Session token, BR_Point location, BR_Id familySymbolId, BR_Id level,
+                                        int32_t structuralType, BR_Id *instance) noexcept {
+    return invokeWrite(token, [&](StructuralTransaction &tx) {
+        require(instance, "Missing family instance ID output.");
+        *instance = tx.createFamilyInstance(location, familySymbolId, level, structuralType);
     });
 }
 
@@ -37,8 +45,8 @@ int32_t br_new_framing(BR_Session token, BR_Point start, BR_Point end, BR_Id fam
                        BR_Id *instance) noexcept {
     return invokeWrite(token, [&](StructuralTransaction &tx) {
         require(instance, "Missing framing ID output.");
-        *instance = tx.createFamilyInstance({BR_LINE, start, end, {}}, familySymbolId, level, kind,
-                                            br::model::FramingLevelMode::ExplicitConstraints);
+        *instance = tx.createFamilyInstance(BR_Curve{BR_LINE, start, end, {}}, familySymbolId, level, kind,
+                                            br::model::MemberLevelMode::ExplicitConstraints);
     });
 }
 

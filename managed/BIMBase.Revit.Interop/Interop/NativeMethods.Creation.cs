@@ -70,6 +70,18 @@ internal static partial class NativeMethods
     [LibraryImport(Library, EntryPoint = "br_new_column")]
     internal static partial int NewColumn(ulong session, Point3 point, long familySymbolId, long level, out long instance);
 
+    /// <summary>按点暂存竖直柱，由原生目录推导本层层顶。</summary>
+    /// <param name="session">当前可写会话，要求 ABI v6。</param>
+    /// <param name="location">按值传递的插入点，单位为英尺。</param>
+    /// <param name="familySymbolId">本会话的柱类型 ID。</param>
+    /// <param name="level">初始参考标高 ID。</param>
+    /// <param name="structuralType">仅限 StructuralType.Column。</param>
+    /// <param name="instance">成功时输出临时实例 ID。</param>
+    /// <returns>原生状态码，非零时由事务读取诊断。</returns>
+    [LibraryImport(Library, EntryPoint = "br_new_family_instance_at_point")]
+    internal static partial int NewFamilyInstanceAtPoint(ulong session, Point3 location, long familySymbolId, long level,
+                                                         StructuralType structuralType, out long instance);
+
     /// <summary>使用两个绝对坐标端点暂存直梁或直线支撑。</summary>
     /// <param name="session">当前可写事务的会话句柄。</param>
     /// <param name="start">起点工程坐标，单位为英尺。</param>

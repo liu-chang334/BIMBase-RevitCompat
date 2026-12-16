@@ -94,6 +94,7 @@ var keys = BIMBase.Revit.Examples.CreateBeamsColumnsBraces.CreateFrame(options =
 | `doc.PreviewBraces(options)` | `br_preview_braces` | `BracePreview`，包含影响数量 `Count` 和操作后数量 `Remaining` |
 | `doc.StageBraces(preview)` | `br_stage_braces` | 暂存当前会话最后一次有效预览，随后调用 `Commit()` |
 | `doc.Create.NewColumn(Point3 point, long familySymbolId, long level)` | `br_new_column` | `long` 临时实例 ID |
+| `doc.Create.NewFamilyInstance(Point3 location, FamilySymbol symbol, Level level, StructuralType structuralType)` | `br_new_family_instance_at_point` | [竖直柱](../references/04Revit与BIMBase结构建模对比及封装设计记录.md#231-点式竖直结构柱)的 `FamilyInstance` 快照，传层底时自动约束到层顶 |
 | `doc.Create.NewFamilyInstance(Curve curve, FamilySymbol symbol, Level level, StructuralType structuralType)` | `br_new_family_instance` | `FamilyInstance` 实例快照，`Id` 为临时实例 ID |
 | `doc.Create.NewFraming(Point3 start, Point3 end, long familySymbolId, long level, StructuralKind kind)` | `br_new_framing` | `long` 临时实例 ID |
 | `doc.SetLevel(long instance, StructuralParameter parameter, long level)` | `br_set_level` | `void`，最后一个参数是标高 ID |
@@ -169,7 +170,7 @@ if (preview.Count > 0 && Confirm(preview.Count))
 
 ### 调用约定与失败处理
 
-- 当前 Interop 调用 `br_begin` 时请求 x64 C ABI v5，旧版 Native 会在打开会话时拒绝。新版 Native 保留 v2～v4 的入口、布局和各自的标高目录语义。`BR_Curve` 大小为 80 字节，类型、起点、终点和弧上点的偏移依次为 0、8、32 和 56。
+- 当前 Interop 调用 `br_begin` 时请求 x64 C ABI v6，旧版 Native 会在打开会话时拒绝。新版 Native 保留 v2～v5 的入口、布局和各自的标高目录语义。`BR_Point` 大小为 24 字节，分量偏移依次为 0、8 和 16。`BR_Curve` 大小为 80 字节，类型、起点、终点和弧上点的偏移依次为 0、8、32 和 56。
 - 目录下标从 0 开始。`BR_Point`、`BR_Level`、`BR_Key`、`BR_FamilySymbol`、`BR_BraceOptions`、`BR_BracePreview` 大小依次为 24、32、16、72、40、16 字节。`BR_Level` 层高偏移为 16，层号偏移为 24。`BR_FamilySymbol` 保留旧名 `BR_Symbol` 作为别名，两个字符串指针的偏移为 32 和 40，类别偏移为 48，宽和高偏移为 56 和 64。
 - C 调用返回 `BR_OK = 0`、`BR_FAILED = 1` 或 `BR_ROLLBACK_UNCONFIRMED = 2`。例外是 `br_last_error()`，它返回本线程的借用指针，须在下一次调用前复制。收到状态 2 时保留原始诊断，关闭会话，检查模型后再决定是否重试。
 - 接口侧的坐标、楼层和截面查询结果、支撑端点偏移均为英尺，带 `Mm` 或 `_mm` 的截面输入为整数毫米。KIT 内部使用毫米。坐标使用工程坐标系，不叠加楼层表的基准偏移。楼层连续性和端点回读容差为 0.01 mm。支持项目标准截面和矩形规格，不读取 RFA 或求解族参数。

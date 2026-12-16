@@ -11,7 +11,7 @@ public sealed class Arc : Curve
     /// <param name="pointOnArc">用于确定弧段走向的弧上内点，单位为英尺。</param>
     private Arc(Point3 end0, Point3 end1, Point3 pointOnArc) : base(end0, end1)
     {
-        CheckPoint(pointOnArc, nameof(pointOnArc));
+        pointOnArc.CheckFinite(nameof(pointOnArc));
         if (pointOnArc == end0 || pointOnArc == end1)
             throw new ArgumentException("弧上点不能与端点重合。", nameof(pointOnArc));
         PointOnArc = pointOnArc;

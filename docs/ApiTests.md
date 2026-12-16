@@ -13,7 +13,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Install-
 [安装脚本](../scripts/Install-ApiTestHost.ps1) 会完成以下操作。
 
 1. 配置 CMake，构建 Release x64 的 Native、Interop、ApiTests 和 ApiTestHost。默认从仓库所在盘的 `Kit` 和 `Program Files (x86)\BIMBase KIT 2027` 查找 SDK 与软件。可用 `-SdkRoot` 和 `-InstallDir` 覆盖。
-2. [备份并部署](../scripts/Deploy-BIMBase.ps1) 两个底层 DLL 到安装目录的 `PLATFORM`。当前 Interop 需要配套的 ABI v5，宿主需提供 `BPLevelDataModule.dll` 和 `PBCommonAxisManager.dll`。
+2. [备份并部署](../scripts/Deploy-BIMBase.ps1) 两个底层 DLL 到安装目录的 `PLATFORM`。当前 Interop 需要配套的 ABI v6，宿主需提供 `BPLevelDataModule.dll` 和 `PBCommonAxisManager.dll`。
 3. [同步](../scripts/New-BIMBasePlugin.ps1) `tests\ApiTestHost\ApiTestHost.plugin` 到 `%ProgramData%\PKPM\BIMBase\Plugins\Pro\V1.6\c#plugin`。注册入口是 `build\bin\Release\ApiTestHost.dll` 的绝对路径，`ApiTests.dll` 放在它旁边。重复安装沿用插件 ID，内容相同的文件会跳过。
 
 安装目录和注册目录需要写入权限。修改 Native、Interop、ApiTestHost 或移动仓库后，关闭 BIMBase 并重新运行安装脚本。如果使用自定义 `-BuildDir`，两份脚本请指向同一个构建目录。
@@ -27,7 +27,7 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Install-
 
 ## 验证轴线与轴网
 
-在已有默认轴网模型的可编辑工程副本中打开 `BRT`，筛选 `DB.Grid`。首次从旧版升级时需配套更新 Native 与 Interop 到 ABI v5。用例见 [创建和回读](../tests/ApiTests/DB/Grid/Create.cs) 与 [校验和回滚](../tests/ApiTests/DB/Grid/Validation.cs)。
+在已有默认轴网模型的可编辑工程副本中打开 `BRT`，筛选 `DB.Grid`。用例见 [创建和回读](../tests/ApiTests/DB/Grid/Create.cs) 与 [校验和回滚](../tests/ApiTests/DB/Grid/Validation.cs)。
 
 | 用例 ID | 核对内容 | 成功后保留 |
 | --- | --- | --- |
@@ -39,6 +39,13 @@ powershell.exe -NoProfile -ExecutionPolicy RemoteSigned -File .\scripts\Install-
 | `DB.Grid.RollBack` | 同批直线和 270° 优弧、回滚与释放后对象失效、轴号释放 | 无 |
 
 三个写入用例都在原事务内检查暂存与提交后的 `Name`、`Curve` 和 `IsCurved`，随后另开事务验证首根轴号已占用，并回滚该检查。可按日志中的轴号和毫米坐标核对图形，手动撤销一次应移除本次新增的全部轴线。**同一用例的基线位置固定，重跑前建议先撤销上一次的结果，避免图形重叠。**
+
+## 验证点式竖直结构柱
+
+在至少有一个结构模型层的可编辑工程副本中筛选 [Creation.ItemFactoryBase.NewFamilyInstance](../tests/ApiTests/Creation/ItemFactoryBase/NewFamilyInstance.cs)。两个用例共用此 ID 前缀。
+
+- `Column` 在最高结构层的 (1000, 2000) 和 (7000, 2000) mm 放置两根 400 × 400 mm 柱。第一根通层，第二根上下各内缩层高的 10%。核对业务键、层号、端点与柱高。**成功后会保留两根柱，可能新增矩形截面。** 重跑前可单步撤销，避免位置重叠。
+- `Validation` 检查回滚、跨事务引用、空参数、坐标、类型、结构用途、缺少柱底、偏移后柱高为负及失败后的提交保护。预期不保留构件。
 
 ## 日常编写与重跑
 

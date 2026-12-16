@@ -9,6 +9,7 @@
 #endif
 static_assert(sizeof(BR_Session) == 8 && sizeof(BR_Id) == 8 && sizeof(wchar_t) == 2);
 static_assert(sizeof(BR_Point) == 24 && sizeof(BR_Key) == 16);
+static_assert(alignof(BR_Point) == 8 && offsetof(BR_Point, x) == 0 && offsetof(BR_Point, y) == 8 && offsetof(BR_Point, z) == 16);
 static_assert(sizeof(BR_Curve) == 80 && offsetof(BR_Curve, start) == 8 && offsetof(BR_Curve, end) == 32 &&
               offsetof(BR_Curve, point_on_arc) == 56);
 static_assert(sizeof(BR_Level) == 32 && offsetof(BR_Level, id) == 0 && offsetof(BR_Level, elevation) == 8 &&
@@ -44,7 +45,7 @@ const char *br_last_error() noexcept { return diagnostic; }
 
 int32_t br_begin(int32_t abi, const char *name, BR_Session *handle, int32_t *levels, int32_t *familySymbolCount) noexcept {
     return invokeApi([&] {
-        // v3 增加曲线放置，v4 增加标高，v5 增加轴线。保留旧版目录语义。
+        // v3 增加曲线放置，v4 增加标高，v5 增加轴线，v6 增加点式放置。保留旧版目录语义。
         require(abi >= 2 && abi <= BR_ABI_VERSION, "Incompatible BIMBase.Revit.Native ABI.");
         require(name && *name && handle && levels && familySymbolCount, "Missing transaction name or output.");
         require(!activeSession, "Close the previous transaction before starting another.");

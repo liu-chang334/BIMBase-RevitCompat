@@ -12,7 +12,7 @@ public enum StructuralType : int
     /// <summary>结构支撑，当前仅支持直线轴线。</summary>
     Brace = 2,
 
-    /// <summary>结构柱，当前通过 NewColumn 创建。</summary>
+    /// <summary>竖直结构柱，使用 NewFamilyInstance 的 Point3 重载。</summary>
     Column = 3,
 
     /// <summary>结构基础，保留对应的 Revit 枚举值。</summary>

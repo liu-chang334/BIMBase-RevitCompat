@@ -6,20 +6,17 @@ using BIMBase.Structure.Interop;
 namespace BIMBase.Structure.Creation;
 
 /// <summary>通过 DB.Document.Create 访问的创建入口。构件先暂存，提交所属事务时才写入工程。</summary>
-public sealed class Document
+public sealed class Document : ItemFactoryBase
 {
-    /// <summary>提供会话、选型目录和参数校验的工程文档。</summary>
-    private readonly DB.Document _document;
-
     /// <summary>将创建入口绑定到已有文档，复用其事务。</summary>
     /// <param name="document">本次建模操作所属的工程文档。</param>
-    internal Document(DB.Document document) => _document = document;
+    internal Document(DB.Document document) : base(document) { }
 
     /// <summary>按工程绝对坐标暂存直梁、水平圆弧梁或直线支撑。</summary>
     /// <param name="curve">有界轴线，坐标单位为英尺。支撑仅支持直线。</param>
     /// <param name="symbol">本事务的结构框架类型，可使用临时矩形类型。</param>
     /// <param name="level">参考标高。梁优先归入下层，支撑可传层底或层顶，端点高程保持不变。</param>
-    /// <param name="structuralType">指定梁（Beam）或支撑（Brace）。点式柱使用 NewColumn。</param>
+    /// <param name="structuralType">指定梁（Beam）或支撑（Brace）。竖直柱使用 Point3 重载。</param>
     /// <returns>带临时 ID 的实例快照。提交成功后可据此查询工程业务键。</returns>
     /// <exception cref="ArgumentNullException">曲线、族类型或标高为空。</exception>
     /// <exception cref="ArgumentException">族类型或标高未在当前文档登记，或类型不可用于框架。</exception>
@@ -33,7 +30,7 @@ public sealed class Document
         {
             if (curve is null)
                 throw new ArgumentNullException(nameof(curve));
-            _document.ValidateFramingPlacement(symbol, level);
+            _document.ValidatePlacement(symbol, level, StructuralCategory.Framing);
             if (structuralType is not (StructuralType.Beam or StructuralType.Brace))
                 throw new ArgumentOutOfRangeException(nameof(structuralType), "曲线放置只支持梁和支撑。");
 
